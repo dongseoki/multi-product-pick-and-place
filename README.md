@@ -1,4 +1,6 @@
 # 다품종 Pick and Place
+## git 링크
+https://github.com/dongseoki/multi-product-pick-and-place
 
 ## 폴더 구조
 
