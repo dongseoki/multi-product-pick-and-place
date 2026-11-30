@@ -1,5 +1,44 @@
 # 다품종 Pick and Place
 
+## 폴더 구조
+
+- [`docs/`](docs/) — 강의 산출물, 작업 체크리스트, 실험 기록, 발표 자료
+- [`adr/`](adr/) — 시뮬레이션 우선 개발 등 설계 결정 기록
+- [`scenes/`](scenes/) — MuJoCo 장면 정의(MJCF)
+- [`scripts/`](scripts/) — 로봇 모델 준비와 장면·파지 검증 스크립트
+- [`src/`](src/) — 회차 성공 여부를 판정하는 로직
+- [`tests/`](tests/) — 회차 판정 로직을 검증하는 pytest 테스트
+
+## 강의 공식 산출물
+
+1주차 강의 PDF에서 지정한 제출 파일과 현재 저장소 경로를 정리했다. 작성 상태와 버전은 산출물 목록에서 확인할 수 있다.
+
+| 강의 PDF | 산출물 | PDF에서 요구한 파일명 | 저장소 바로가기 |
+| --- | --- | --- | --- |
+| 팀프로젝트 1일차 팀 차터와 저장소.pdf | D02 팀 차터 | `docs/charter.md` | [`docs/charter_v2.md`](docs/charter_v2.md) |
+| 팀프로젝트 1일차 팀 차터와 저장소.pdf | 1주차 산출물 목록 | `docs/register.md` | [`docs/register.md`](docs/register.md) |
+| 팀프로젝트 2일차 문제 정의.pdf | D01 v2 문제 정의서 | `docs/problem.md` | [`docs/problem.md`](docs/problem.md) |
+| 팀프로젝트 3일차 요구사항 명세.pdf | D03 요구사항 명세 | `docs/requirements.md` | [`docs/requirements.md`](docs/requirements.md) |
+| 팀프로젝트 3일차 요구사항 명세.pdf | 회차 판정 테스트 | `tests/test_judge.py` | [`tests/test_judge.py`](tests/test_judge.py) |
+| 팀프로젝트 3일차 요구사항 명세.pdf | 회차 판정 함수 | `src/judge.py` | [`src/judge.py`](src/judge.py) |
+| 팀프로젝트 4일차 장면과 시스템 구조.pdf | D06 시스템 구조 | `docs/architecture.md` | [`docs/architecture.md`](docs/architecture.md) |
+| 팀프로젝트 4일차 장면과 시스템 구조.pdf | D07 장면 구성표 | `docs/scene.md` | [`docs/scene.md`](docs/scene.md) |
+| 팀프로젝트 4일차 장면과 시스템 구조.pdf | D08 안전 개념 | `docs/architecture.md` 내 안전 개념 | [D08 안전 개념](docs/architecture.md#d08-안전-개념) |
+| 팀프로젝트 4일차 장면과 시스템 구조.pdf | MuJoCo 장면 v0 및 스크린샷 | `scenes/*.xml`, 스크린샷 파일명 미지정 | [`scenes/v0.xml`](scenes/v0.xml) · [스크린샷](docs/scene-v0.png) · [실행 방법과 확인 결과](docs/scene.md#장면-v0-실행과-확인) |
+
+## 프로젝트 참고 문서
+
+프로젝트 작업과 발표를 위해 별도로 작성한 자료다.
+
+- [3일차 문서작성 체크리스트](docs/3일차%20문서작성%20체크리스트.md)
+- [4일차 장면과 시스템 구조 체크리스트](docs/4일차%20장면과%20시스템%20구조%20체크리스트.md)
+- [병목 파지 모델 검토 및 시험 기록](docs/scene-model-notes.md)
+- [MuJoCo 미니 프로젝트 발표 자료](docs/mujoco-presentation.pptx) · [미리보기용 자료](docs/mujoco-presentation-preview.pptx)
+
+## 설계 결정 기록 (ADR)
+
+- [ADR 0001 — 센서 없이 집기·이송·배치를 먼저 검증한다](adr/0001-simulation-first-without-sensors.md)
+
 ## 개발 환경
 
 저장소 루트에서 [uv](https://docs.astral.sh/uv/)로 실행한다. Python 3.12.16은 `.python-version`에, MuJoCo 3.3.7과 개발 의존성은 `pyproject.toml`과 `uv.lock`에 기록한다.
@@ -11,4 +50,3 @@ uv run --locked python -m pytest -q
 ```
 
 현재 pytest는 회차 판정 로직을 검증한다. 로봇·그리퍼 모델 로드와 병목 파지 검증은 별도 작업이며, [4일차 체크리스트](docs/4일차%20장면과%20시스템%20구조%20체크리스트.md)에서 진행 상태를 확인한다.
-.
