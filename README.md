@@ -27,6 +27,10 @@ https://github.com/dongseoki/multi-product-pick-and-place
 | 팀프로젝트 4일차 장면과 시스템 구조.pdf | D07 장면 구성표 | `docs/scene.md` | [`docs/scene.md`](docs/scene.md) |
 | 팀프로젝트 4일차 장면과 시스템 구조.pdf | D08 안전 개념 | `docs/architecture.md` 내 안전 개념 | [D08 안전 개념](docs/architecture.md#d08-안전-개념) |
 | 팀프로젝트 4일차 장면과 시스템 구조.pdf | MuJoCo 장면 v0 및 스크린샷 | `scenes/*.xml`, 스크린샷 파일명 미지정 | [`scenes/v0.xml`](scenes/v0.xml) · [스크린샷](docs/scene-v0.png) · [실행 방법과 확인 결과](docs/scene.md#장면-v0-실행과-확인) |
+| 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 기능 분해서 | `docs/functions.md` | |
+| 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개념 설계서 | `docs/concept.md` | |
+| 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개발 환경 명세 | `docs/env.md` | |
+| 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 산출물 목록 갱신 | `docs/register.md` | [`docs/register.md`](docs/register.md) |
 
 ## 프로젝트 참고 문서
 
