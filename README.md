@@ -59,6 +59,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 - [3일차 문서작성 체크리스트](docs/3일차%20문서작성%20체크리스트.md)
 - [4일차 장면과 시스템 구조 체크리스트](docs/4일차%20장면과%20시스템%20구조%20체크리스트.md)
 - [병목 파지 모델 검토 및 시험 기록](docs/scene-model-notes.md)
+- [RViz2에서 myCobot URDF 확인하기](docs/urdf-visualization.md)
 - [MuJoCo 미니 프로젝트 발표 자료](docs/mujoco-presentation.pptx) · [미리보기용 자료](docs/mujoco-presentation-preview.pptx)
 
 ## 설계 결정 기록 (ADR)
