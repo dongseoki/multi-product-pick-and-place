@@ -2,6 +2,26 @@
 ## git 링크
 https://github.com/dongseoki/multi-product-pick-and-place
 
+## Quick Start
+
+[uv](https://docs.astral.sh/uv/)가 설치되어 있고 GUI 창을 열 수 있는 환경에서 아래 명령을 순서대로 실행한다.
+
+```bash
+git clone https://github.com/dongseoki/multi-product-pick-and-place.git
+cd multi-product-pick-and-place
+uv sync --locked
+uv run --locked --with trimesh==5.2.2 --with pycollada==0.9.3 \
+  python scripts/prepare_v0_robot.py
+uv run --locked python scripts/check_v0_scene.py --viewer
+```
+
+- [`prepare_v0_robot.py`](scripts/prepare_v0_robot.py)는 고정 버전의 제조사 로봇팔·그리퍼 모델을 내려받아 MuJoCo 형식으로 변환한다. `scenes/v0.xml`이 읽는 `robot.xml`과 메시 파일을 `scenes/_mycobot/`에 생성한다. 이 파일들은 Git에 포함되지 않아 새로 클론한 뒤 한 번 생성해야 한다.
+  - 원본 urdf 경로: https://github.com/elephantrobotics/mycobot_ros2/blob/25bec49559ba119395f4d335d3da230bdad494d8/mycobot_description/urdf/mycobot_280_m5/mycobot_280_m5_adaptive_gripper.urdf
+    - 25bec49라는 커밋기준 고정 URDF 파일 이용한다.
+- [`check_v0_scene.py`](scripts/check_v0_scene.py)는 장면을 불러와 병 4개의 배치, 목표 칸이 비어 있는지, 대기 1초 동안 병이 안정적으로 놓여 있는지를 검사한다. 검사를 통과하면 `--viewer` 옵션으로 대기 자세의 MuJoCo 뷰어를 연다. 터미널에서 검사 결과만 보려면 `--viewer`를 빼고 실행한다.
+
+예상 출력과 스크린샷 저장 방법은 [장면 v0 실행과 확인](docs/scene.md#장면-v0-실행과-확인)을 참고한다.
+
 ## 폴더 구조
 
 - [`docs/`](docs/) — 강의 산출물, 작업 체크리스트, 실험 기록, 발표 자료
