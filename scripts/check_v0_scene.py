@@ -23,11 +23,33 @@ IDLE_SECONDS = 1.0
 
 
 def require(condition, message: str) -> None:
+    """검사 조건이 거짓이면 지정한 메시지로 검사를 중단한다.
+
+    Args:
+        condition: 참이어야 하는 검사 조건.
+        message: 조건이 거짓일 때 표시할 실패 이유.
+
+    Raises:
+        RuntimeError: 조건이 거짓인 경우.
+    """
     if not condition:
         raise RuntimeError(message)
 
 
 def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
+    """작업대와 두 플랫폼의 높이, 지지 상태, 방향을 검사한다.
+
+    작업대 상판은 바닥에서 0.880 m, 픽업 지지대와 컨베이어 상면은
+    0.900 m 높이여야 한다. 두 플랫폼의 변은 로봇 베이스 축에 정렬되고,
+    베이스에서 픽업 구역과 컨베이어 중심으로 향하는 수평 벡터는 직교해야 한다.
+
+    Args:
+        model: 작업대와 플랫폼의 형상 정보가 포함된 MuJoCo 모델.
+        data: 현재 자세의 월드 좌표와 회전 행렬이 계산된 시뮬레이션 데이터.
+
+    Raises:
+        RuntimeError: 높이, 다리와 상판의 연결, 플랫폼의 지지 또는 방향 조건이 어긋난 경우.
+    """
     floor_z = data.geom("ground").xpos[2]
     bench = model.geom("workbench_top").id
     bench_top = data.geom_xpos[bench, 2] + model.geom_size[bench, 2]
@@ -47,7 +69,7 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
         require(abs(platform_z - half_height - bench_top) < 1e-7, f"{name} does not sit on the workbench")
         require(abs(platform_z + half_height - floor_z - 0.900) < 1e-7, f"{name} top must be 0.900 m high")
         relative = base_rotation.T @ data.geom_xmat[platform].reshape(3, 3)
-        # Both edge directions must be parallel to the robot base axes, up to a right-angle turn.
+        # 베이스 좌표계에서 두 수평 변을 검사하므로 90° 단위 회전도 허용된다.
         require(np.allclose(np.max(np.abs(relative[:2, :2]), axis=0), 1, atol=1e-7, rtol=0)
                 and abs(relative[2, 2] - 1) < 1e-7, f"{name} is not aligned to the robot base")
 
@@ -61,6 +83,19 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 
 
 def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
+    """관찰자의 고정 상태, 충돌 설정, 크기와 로봇 이격거리를 검사한다.
+
+    관찰자는 바닥에 서 있는 높이 1.720 m의 고정 물체다. 수평 반경
+    0.350 m 안에 들어와야 하며, 이 경계와 로봇 도달 범위의 보수적
+    상한 사이에 수평으로 최소 0.150 m가 확보되어야 한다.
+
+    Args:
+        model: 관찰자와 로봇의 바디 계층 및 형상 정보가 포함된 MuJoCo 모델.
+        data: 현재 자세의 월드 좌표와 회전 행렬이 계산된 시뮬레이션 데이터.
+
+    Raises:
+        RuntimeError: 관찰자의 고정 상태, 충돌 설정, 치수 또는 이격 조건이 어긋난 경우.
+    """
     observer = model.body("observer").id
     geoms = np.flatnonzero(model.geom_bodyid == observer)
     require(model.body_parentid[observer] == 0 and model.body_jntnum[observer] == 0
@@ -76,7 +111,7 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     require(abs(data.geom_xpos[head, 2] + model.geom_size[head, 2] - floor_z - 1.720) < 1e-7,
             "Observer must be 1.720 m tall")
 
-    # The triangle inequality bounds reach for every angle of the arm's hinge joints.
+    # 링크와 형상까지의 거리 상한을 더하면 관절 각도와 무관한 도달 반경을 구할 수 있다.
     base = model.body("g_base").id
     offsets = {base: 0.0}
     for body in range(base + 1, model.nbody):
@@ -86,6 +121,15 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     reach = max(offsets[body] + np.linalg.norm(model.geom_pos[g]) + model.geom_rbound[g]
                 for g, body in enumerate(model.geom_bodyid) if body in offsets)
     def horizontal_bound(g: int) -> float:
+        """형상 중심에서 수평 방향으로 뻗는 최대 거리의 상한을 구한다.
+
+        Args:
+            g: 검사할 MuJoCo 형상 ID.
+
+        Returns:
+            캡슐은 반경에 중심축 반길이의 수평 투영을 더한 값,
+            그 외 형상은 전체를 감싸는 구의 반경(m).
+        """
         radius, half_length = model.geom_size[g, :2]
         if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE:
             axis_xy = data.geom_xmat[g].reshape(3, 3)[:2, 2]
@@ -100,6 +144,21 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 
 
 def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
+    """대기 자세에서 병 4개의 초기 배치와 1초간의 안정성을 검사한다.
+
+    병의 무게와 위치, 빈 목표 칸을 확인한다. 시뮬레이션 중 병의 이동은
+    1 mm 이하, 기울기는 1° 이하여야 하며 지정된 병과 지지면의 접촉만 허용한다.
+    마지막에는 병 4개가 모두 각자의 지지면에 닿아 있어야 한다.
+
+    Args:
+        model: `standby` 키프레임과 v0 장면의 바디·형상을 포함한 MuJoCo 모델.
+
+    Returns:
+        대기 자세에서 1초간 시뮬레이션한 뒤 월드 좌표와 접촉 정보를 갱신한 데이터.
+
+    Raises:
+        RuntimeError: 장면, 배치, 안정성 또는 접촉 기준을 위반하거나 시뮬레이션에 경고가 발생한 경우.
+    """
     data = mujoco.MjData(model)
     mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
     mujoco.mj_forward(model, data)
@@ -117,6 +176,7 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
     initial = data.xpos[ids].copy()
     for name, body_id in zip(SUPPORTS, ids, strict=True):
         qadr = model.jnt_qposadr[model.body_jntadr[body_id]]
+        # 자유 관절의 qpos 7개는 위치 3개와 자세 쿼터니언 4개다.
         require(np.allclose(data.qpos[qadr:qadr + 7], model.qpos0[qadr:qadr + 7]),
                 f"Standby keyframe does not match declared initial pose of {name}")
 
@@ -127,9 +187,16 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
             f"Target center outside expected box cell: {target_center}")
 
     def check_occupancy() -> None:
+        """현재 병 중심의 수평 좌표로 픽업 위치와 세 칸의 점유를 검사한다.
+
+        Raises:
+            RuntimeError: 대상 병이 지지대 중심에서 벗어나거나 적재된 병이
+                박스의 지정된 세 칸 중앙에 하나씩 놓여 있지 않은 경우.
+        """
         support = model.geom("support").id
         require(np.allclose(data.xpos[target, :2], data.geom_xpos[support, :2], atol=MAX_DRIFT, rtol=0),
                 "Target bottle is not on the pickup support")
+        # 박스 로컬 좌표에서 x, y의 부호로 각 병이 속한 칸을 구분한다.
         placed = (data.xpos[ids[1:]] - data.xpos[box]) @ rotation
         cells = {tuple(np.sign(point[:2])) for point in placed}
         require(cells == EXPECTED_CELLS and np.allclose(np.abs(placed[:, :2]), 0.035, atol=MAX_DRIFT, rtol=0),
@@ -138,6 +205,14 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
     permitted = {frozenset(pair) for pair in SUPPORTS.values()}
 
     def actual_contacts() -> set[frozenset[str]]:
+        """현재 거리가 0 이하인 접촉을 모아 허용된 형상 쌍인지 검사한다.
+
+        Returns:
+            형상 이름의 순서와 상관없이 비교할 수 있는 접촉 쌍의 집합.
+
+        Raises:
+            RuntimeError: 지정된 병과 지지면의 조합 이외의 접촉이 있는 경우.
+        """
         active = {
             frozenset(model.geom(int(g)).name for g in contact.geom)
             for contact in data.contact if contact.dist <= 0
@@ -155,6 +230,7 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
         drift = np.linalg.norm(data.xpos[ids] - initial, axis=1)
         peak_drift = max(peak_drift, float(np.max(drift)))
         require(peak_drift <= MAX_DRIFT, f"Bottle moved {peak_drift * 1000:.3f} mm while idle")
+        # 회전 행렬의 마지막 원소는 병의 로컬 z축과 월드 z축 사이 각도의 코사인이다.
         require(np.all(data.xmat[ids, 8] >= tilt_limit), f"Bottle tilted by more than {MAX_TILT_DEG:g}°")
     mujoco.mj_forward(model, data)
     check_occupancy()
@@ -170,6 +246,16 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
 
 
 def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_down: bool, overview: bool) -> None:
+    """지정한 시점에서 장면을 렌더링해 1000×750 RGB PNG로 저장한다.
+
+    Args:
+        model: 렌더링할 MuJoCo 모델.
+        data: 화면에 그릴 현재 시뮬레이션 상태.
+        path: PNG 파일을 저장할 경로.
+        top_down: 기본 사선 시점 대신 수직 하향 직교 투영을 사용할지 여부.
+        overview: MuJoCo 기본 카메라로 작업대와 관찰자를 포함한 전체 장면을 볼지 여부.
+            True이면 top_down 설정은 적용되지 않는다.
+    """
     camera = mujoco.MjvCamera()
     mujoco.mjv_defaultFreeCamera(model, camera)
     if not overview:
@@ -184,8 +270,18 @@ def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_do
         rgb = renderer.render()
 
     def chunk(tag: bytes, payload: bytes) -> bytes:
+        """데이터 길이, 유형, 본문, CRC를 순서대로 붙여 PNG 청크를 만든다.
+
+        Args:
+            tag: PNG 청크 유형을 나타내는 4바이트 코드.
+            payload: 청크에 담을 데이터.
+
+        Returns:
+            PNG 파일에 바로 쓸 수 있는 청크 바이트열.
+        """
         return pack(">I", len(payload)) + tag + payload + pack(">I", crc32(tag + payload))
 
+    # PNG에서 각 행의 첫 바이트 0은 필터를 적용하지 않았음을 뜻한다.
     rows = b"".join(b"\x00" + row.tobytes() for row in rgb)
     path.write_bytes(
         b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
@@ -195,6 +291,15 @@ def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_do
 
 
 def main() -> None:
+    """명령행 옵션을 읽어 v0 장면을 검사하고 요청한 방식으로 표시한다.
+
+    검사를 통과하면 스크린샷에는 1초 후 상태를 사용하고, 뷰어는
+    `standby` 키프레임으로 되돌린 초기 상태에서 연다.
+
+    Raises:
+        SystemExit: 명령행 옵션이 잘못되었거나 준비된 로봇 XML 파일이 없는 경우.
+        RuntimeError: 장면 검사 기준을 위반한 경우.
+    """
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--screenshot", type=Path, help="write a PNG of the settled scene")
     view = parser.add_mutually_exclusive_group()
