@@ -1,10 +1,12 @@
 <mujoco model="bottle-neck-pick-and-place-v0">
+  <!-- 장면 안내 그림의 번호는 docs/scene-v0-guide.png와 대응한다. -->
   <compiler angle="radian"/>
   <option timestep="0.001" integrator="implicitfast" iterations="80" cone="elliptic"/>
   <statistic center="-.39 .10 -.05" extent="1.68"/>
   <visual>
     <global azimuth="75" elevation="-13" offwidth="1000" offheight="750"/>
   </visual>
+  <!-- [3] 로봇팔·그리퍼. 링크, 관절, 액추에이터는 포함 파일에서 정의한다. -->
   <include file="_mycobot/robot.xml"/>
 
   <asset>
@@ -22,6 +24,7 @@
     <default class="observer">
       <geom contype="0" conaffinity="0" rgba=".18 .25 .32 1"/>
     </default>
+    <!-- [5][7] 병 4개가 공유하는 몸통·어깨·병목·뚜껑 형상과 물성. -->
     <default class="bottle">
       <geom type="cylinder" contype="2" conaffinity="7" friction=".8 .005 .001" condim="4"/>
       <default class="bottle_body">
@@ -40,10 +43,10 @@
   </default>
   <worldbody>
     <light pos=".5 -1.4 2.4" dir="-.3 .5 -1" diffuse=".88 .88 .88" directional="true"/>
-    <!-- Floor is physical; the pickup-zone marker is only visual. -->
+    <!-- [9] 격자 바닥. 월드 z = -0.912 m에 놓인 물리 평면. -->
     <geom name="ground" type="plane" pos="0 0 -.912" size="3 3 .05"
           material="grid" contype="4" conaffinity="2"/>
-    <!-- The robot base stays at the world origin; both working surfaces are 900 mm above ground. -->
+    <!-- [2] 작업대. 상판과 다리 4개, 원점의 로봇 베이스를 받치는 장착판. 투입대와 벨트 표면은 바닥에서 900 mm 높이다. -->
     <geom class="fixture" name="workbench_top" size=".29 .30 .020" pos=".05 .06 -.052" rgba=".52 .56 .57 1"/>
     <geom class="bench_frame" name="bench_leg_fl" size=".020 .020 .420" pos="-.205 -.205 -.492"/>
     <geom class="bench_frame" name="bench_leg_fr" size=".020 .020 .420" pos=".305 -.205 -.492"/>
@@ -51,7 +54,7 @@
     <geom class="bench_frame" name="bench_leg_rr" size=".020 .020 .420" pos=".305 .325 -.492"/>
     <geom class="fixture" name="robot_mount_plate" size=".055 .075 .001" pos="0 0 -.031" rgba=".30 .33 .36 1"/>
 
-    <!-- Observer faces the bench along local +x; all heights here are floor-relative. -->
+    <!-- [1] 관찰 작업자. 로컬 +x 방향으로 작업대를 보는 고정 모델이며 충돌이 꺼져 있다. 아래 높이는 발밑 기준이다. -->
     <body name="observer" childclass="observer" pos="-1.10 .30 -.912" euler="0 0 -.26">
       <geom name="observer_shoe_l" type="box" size=".122 .058 .037" pos=".046 .104 .037" rgba=".13 .15 .17 1"/>
       <geom name="observer_shoe_r" type="box" size=".122 .058 .037" pos=".046 -.104 .037" rgba=".13 .15 .17 1"/>
@@ -73,9 +76,11 @@
       <geom name="observer_nose" type="ellipsoid" size=".024 .018 .025" pos=".090 0 1.599" rgba=".73 .54 .40 1"/>
       <geom name="observer_hair" type="ellipsoid" size=".080 .077 .059" pos="-.014 0 1.661" rgba=".23 .18 .15 1"/>
     </body>
+    <!-- [4] 투입대. support가 병을 받치고 pickup_zone은 파란 투입 구역을 표시한다. -->
     <geom class="fixture" name="support" size=".035 .035 .010" pos=".19399984 -.06437967 -.022"/>
     <geom name="pickup_zone" type="box" size=".040 .040 .0005" pos=".19399984 -.06437967 -.013"
           contype="0" conaffinity="0" rgba=".24 .56 .68 1"/>
+    <!-- [5] 로봇이 집을 병 1개. freejoint로 접촉이나 중력에 따라 움직인다. -->
     <body name="bottle_target" pos=".19399984 -.06437967 -.012">
       <freejoint name="bottle_free"/>
       <geom name="bottle_body" class="bottle_body"/>
@@ -84,12 +89,13 @@
       <geom name="bottle_cap" class="bottle_cap"/>
     </body>
 
-    <!-- Fixed belt; the box and initially seated bottles are aligned to its local axes. -->
+    <!-- [6] 정지한 컨베이어 벨트와 2×2 포장 상자. 벨트, 칸 바닥, 칸막이는 상자 로컬 좌표로 배치한다. -->
     <body name="packing_box" pos="0.06984411 0.21046622 -.012" quat=".7071067811865476 0 0 -.7071067811865476">
       <geom class="fixture" name="conveyor_belt" size=".100 .100 .010" pos="0 0 -.010" rgba=".22 .27 .32 1"/>
       <geom class="fixture" name="cell_floor_1" size=".03625 .03625 .0025" pos="-.03625 -.03625 .0025"/>
       <geom class="fixture" name="cell_floor_2" size=".03625 .03625 .0025" pos="-.03625 .03625 .0025"/>
       <geom class="fixture" name="cell_floor_3" size=".03625 .03625 .0025" pos=".03625 -.03625 .0025"/>
+      <!-- [8] 병을 내려놓을 빈 칸의 초록색 바닥. pos는 상자 로컬 좌표다. -->
       <geom class="fixture" name="target_cell_floor" size=".03625 .03625 .0025"
             pos=".03625 .03625 .0025" rgba=".45 .68 .57 1"/>
       <geom class="fixture" name="box_wall_x0" size=".0025 .0725 .020" pos="-.070 0 .025"/>
@@ -102,7 +108,7 @@
       <geom class="fixture" name="box_wall_y2_left" size=".0325 .0025 .020" pos="-.035 .070 .025"/>
       <geom class="fixture" name="box_wall_y2_right" size=".0325 .0025 .020" pos=".035 .070 .025"/>
     </body>
-    <!-- Free bodies must be world children. Their poses are derived from the checked box frame. -->
+    <!-- [7] 이미 들어 있는 병 3개. 각각 worldbody 바로 아래의 자유 물체이며, 상자 좌표계에서 계산한 월드 위치로 시작한다. -->
     <body name="bottle_placed_1" pos="0.03484411 0.24546622 -.007" quat=".7071067811865476 0 0 -.7071067811865476">
       <freejoint/>
       <geom name="bottle_placed_1_body" class="bottle_body"/>
@@ -124,8 +130,10 @@
       <geom name="bottle_placed_3_neck" class="bottle_neck"/>
       <geom name="bottle_placed_3_cap" class="bottle_cap"/>
     </body>
+    <!-- [8] 빈 칸의 초록색 중심점. pos는 월드 좌표다. -->
     <site name="target_cell_center" pos="0.10484411 0.17546622 -.007" size=".004" rgba=".15 .80 .38 1"/>
   </worldbody>
+  <!-- 그림의 기준 상태인 standby. qpos는 [3] 로봇과 [5][7] 병의 초기 자세, ctrl은 로봇의 제어 목표값이다. -->
   <keyframe>
     <key name="standby"
          qpos="1.50378043 -.40376298 1.85230090 1.57115064 -1.63831924 -3.01996357 .15 -.15 .15 -.15 .15 -.15
