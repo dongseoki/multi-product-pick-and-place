@@ -1,19 +1,26 @@
 <mujoco model="bottle-neck-pick-and-place-v0">
   <compiler angle="radian"/>
   <option timestep="0.001" integrator="implicitfast" iterations="80" cone="elliptic"/>
-  <statistic center="0.10 0.075 0.17" extent="0.46"/>
+  <statistic center="-.39 .10 -.05" extent="1.68"/>
   <visual>
-    <global azimuth="140" elevation="-42" offwidth="1000" offheight="750"/>
+    <global azimuth="75" elevation="-13" offwidth="1000" offheight="750"/>
   </visual>
   <include file="_mycobot/robot.xml"/>
 
   <asset>
+    <texture name="background" type="skybox" builtin="gradient" rgb1=".37 .43 .48" rgb2=".17 .21 .26" width="256" height="256"/>
     <texture name="grid" type="2d" builtin="checker" rgb1=".18 .21 .26" rgb2=".23 .26 .31" width="128" height="128"/>
     <material name="grid" texture="grid" texrepeat="7 7" texuniform="true"/>
   </asset>
   <default>
     <default class="fixture">
       <geom type="box" contype="4" conaffinity="3" rgba=".49 .56 .64 1"/>
+    </default>
+    <default class="bench_frame">
+      <geom type="box" contype="4" conaffinity="3" rgba=".22 .32 .37 1"/>
+    </default>
+    <default class="observer">
+      <geom contype="0" conaffinity="0" rgba=".18 .25 .32 1"/>
     </default>
     <default class="bottle">
       <geom type="cylinder" contype="2" conaffinity="7" friction=".8 .005 .001" condim="4"/>
@@ -32,10 +39,40 @@
     </default>
   </default>
   <worldbody>
-    <light pos="0.5 -0.45 0.9" dir="-0.4 0.4 -0.65" diffuse=".88 .88 .88"/>
+    <light pos=".5 -1.4 2.4" dir="-.3 .5 -1" diffuse=".88 .88 .88" directional="true"/>
     <!-- Floor is physical; the pickup-zone marker is only visual. -->
-    <geom name="ground" type="plane" pos="0 0 -.032" size="1 1 .05"
+    <geom name="ground" type="plane" pos="0 0 -.912" size="3 3 .05"
           material="grid" contype="4" conaffinity="2"/>
+    <!-- The robot base stays at the world origin; both working surfaces are 900 mm above ground. -->
+    <geom class="fixture" name="workbench_top" size=".29 .30 .020" pos=".05 .06 -.052" rgba=".52 .56 .57 1"/>
+    <geom class="bench_frame" name="bench_leg_fl" size=".020 .020 .420" pos="-.205 -.205 -.492"/>
+    <geom class="bench_frame" name="bench_leg_fr" size=".020 .020 .420" pos=".305 -.205 -.492"/>
+    <geom class="bench_frame" name="bench_leg_rl" size=".020 .020 .420" pos="-.205 .325 -.492"/>
+    <geom class="bench_frame" name="bench_leg_rr" size=".020 .020 .420" pos=".305 .325 -.492"/>
+    <geom class="fixture" name="robot_mount_plate" size=".055 .075 .001" pos="0 0 -.031" rgba=".30 .33 .36 1"/>
+
+    <!-- Observer faces the bench along local +x; all heights here are floor-relative. -->
+    <body name="observer" childclass="observer" pos="-1.10 .30 -.912" euler="0 0 -.26">
+      <geom name="observer_shoe_l" type="box" size=".122 .058 .037" pos=".046 .104 .037" rgba=".13 .15 .17 1"/>
+      <geom name="observer_shoe_r" type="box" size=".122 .058 .037" pos=".046 -.104 .037" rgba=".13 .15 .17 1"/>
+      <geom name="observer_shin_l" type="capsule" size=".058" fromto="-.022 .104 .102 .014 .104 .457"/>
+      <geom name="observer_shin_r" type="capsule" size=".058" fromto="-.022 -.104 .102 .014 -.104 .457"/>
+      <geom name="observer_thigh_l" type="capsule" size=".077" fromto=".014 .104 .445 -.018 .089 .845"/>
+      <geom name="observer_thigh_r" type="capsule" size=".077" fromto=".014 -.104 .445 -.018 -.089 .845"/>
+      <geom name="observer_hips" type="ellipsoid" size=".109 .160 .126" pos="-.018 0 .867"/>
+      <geom name="observer_jacket" type="ellipsoid" size=".119 .187 .274" pos="-.018 0 1.125" rgba=".88 .46 .12 1"/>
+      <geom name="observer_sleeve_l" type="capsule" size=".061" fromto="-.025 .155 1.32 -.046 .211 1.087"/>
+      <geom name="observer_sleeve_r" type="capsule" size=".061" fromto="-.025 -.155 1.32 -.046 -.211 1.087"/>
+      <geom name="observer_forearm_l" type="capsule" size=".047" fromto="-.046 .211 1.087 .018 .204 .886"/>
+      <geom name="observer_forearm_r" type="capsule" size=".047" fromto="-.046 -.211 1.087 .018 -.204 .886"/>
+      <geom name="observer_hand_l" type="ellipsoid" size=".036 .033 .059" pos=".021 .201 .849" rgba=".70 .50 .36 1"/>
+      <geom name="observer_hand_r" type="ellipsoid" size=".036 .033 .059" pos=".021 -.201 .849" rgba=".70 .50 .36 1"/>
+      <geom name="observer_collar" type="ellipsoid" size=".066 .072 .046" pos="0 0 1.380" rgba=".18 .25 .32 1"/>
+      <geom name="observer_neck" type="cylinder" size=".048 .063" pos="0 0 1.449" rgba=".70 .50 .36 1"/>
+      <geom name="observer_head" type="ellipsoid" size=".088 .077 .111" pos=".010 0 1.609" rgba=".73 .54 .40 1"/>
+      <geom name="observer_nose" type="ellipsoid" size=".024 .018 .025" pos=".090 0 1.599" rgba=".73 .54 .40 1"/>
+      <geom name="observer_hair" type="ellipsoid" size=".080 .077 .059" pos="-.014 0 1.661" rgba=".23 .18 .15 1"/>
+    </body>
     <geom class="fixture" name="support" size=".035 .035 .010" pos=".19399984 -.06437967 -.022"/>
     <geom name="pickup_zone" type="box" size=".040 .040 .0005" pos=".19399984 -.06437967 -.013"
           contype="0" conaffinity="0" rgba=".24 .56 .68 1"/>
