@@ -1,0 +1,154 @@
+<mxfile host="Electron">
+  <diagram name="페이지-1" id="0hv6HimpUwTVSCffYmlE">
+    <mxGraphModel dx="1414" dy="841" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-1" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;회차 시작&lt;/h1&gt;&lt;p&gt;대기자세.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="120" width="180" x="60" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-3" parent="1" style="strokeWidth=2;html=1;shape=mxgraph.flowchart.terminator;whiteSpace=wrap;" value="시작" vertex="1">
+          <mxGeometry height="60" width="100" x="80" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, 타겟 좌표 확인)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="270" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;근처 접근자세의 엔드이팩터 좌표 확정.&lt;/div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="414" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="598" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-8" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;접근&lt;/h1&gt;&lt;p&gt;1. 접근 준비 자세 까지 로봇팔을 움직이는게 목표(접근 준비 자세란 로봇팔을 목표 타겟의 Z기준 5cm 상단까지 이동하는 것.)&lt;/p&gt;" vertex="1">
+          <mxGeometry height="120" width="180" x="280" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-9" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;잡기.&lt;/h1&gt;&lt;p&gt;1. 잡기 자세 까지 로봇팔을 움직이는게 목표(잡기 자세란 로봇팔의 그리퍼를 닫기만 하면 물체를 집을수 있는 자세)&lt;/p&gt;&lt;p&gt;2. 잡기 자세에서 그리퍼를 닫는다.&lt;/p&gt;&lt;p&gt;3. 잡기가 수행되었는지 감지 및 판단.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="180" width="180" x="810" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-10" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, 타겟 좌표 확인)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="790" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-11" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;근처 접근자세의 엔드이팩터 좌표 확정.&lt;/div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="920" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-12" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="140" x="1090" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-13" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, 타겟 좌표 확인)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="1285" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-14" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;1. 현재 그리퍼로 물체를 잡고있는 상태인지 확인.&lt;br&gt;&lt;div&gt;2. 그렇지 않다면 물체를 집기 위한 그리퍼의 각도 확정&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="1430" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-15" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;그리퍼를 닫는다.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="140" x="1610" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-16" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;이송&lt;/h1&gt;&lt;p&gt;1. 일단 이송준비 상태로 움직인다.(이송 준비는 병을 칸막이에서 온전히 빼낸 상태)&lt;br&gt;&lt;/p&gt;&lt;p&gt;2. 이송준비상태에서 배치 준비 자세로 움직인다.(배치 준비 상태란, place 좌표로부터 충분한 높이로 올라가있는상태. 충분한 높이는 사전에 정의할것. 배치준비 상태에서 팔을 수직으로 내리기만한다면 병을 놓을수 있음)&amp;nbsp;&lt;/p&gt;" vertex="1">
+          <mxGeometry height="150" width="330" x="260" y="440" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-17" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="260" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-18" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;현재 잡기 상태에서 이송 준비상태로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="414" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-20" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="620" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-21" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="827" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-22" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;현재 이송 준비상태에서 배치 상태로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="990" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-23" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;배치&lt;/h1&gt;&lt;p&gt;1. 배치 준비 자세에서 로봇팔을 수직으로 내려 place 할 자세 까지 이동한다.&lt;br&gt;&lt;/p&gt;&lt;p&gt;2. 예상 도착지점 근처부터는 최대한 약한 힘으로 조심히 내려 더 내려가지 않는 움직임을 탐지.(여기가 배치 완료자세로 정의)&lt;/p&gt;&lt;p&gt;3. 그리퍼를 연다.(다른 병과 충돌하지 않을정도로)&lt;/p&gt;&lt;p&gt;4. 병이 그리퍼에서 떨어짐 확인.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="220" width="330" x="260" y="870" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-24" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="1193" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-25" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;후퇴&lt;/h1&gt;&lt;p&gt;1. 배치 완료자세에서 수직으로 올라간다. 후퇴 준비 자세(배치 준비 자세와 동일)&lt;br&gt;&lt;/p&gt;&lt;p&gt;2. 후퇴 준비자세에서 후퇴 완료 자세로 이동.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="130" width="330" x="260" y="1280" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-26" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;복귀&lt;/h1&gt;&lt;p&gt;1. 후퇴 완료자세에서 복귀 완료 자세(대기 자세와 동일)로 이동한다.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="80" width="390" x="245" y="1730" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-29" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;회차 실패 또는 오류 종료 또는 위험 상황 감지&lt;/h1&gt;&lt;p&gt;결과를 집계한다. 회차를 종료한다.&lt;/p&gt;" vertex="1">
+          <mxGeometry height="130" width="330" x="1500" y="1810" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-30" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="운영&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;오류 원인을 로그로 남기고 집계파일에 결과를 반영하고 회차 종료. 남은 회차 있을 경우 다음 회차 시작.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="86" width="200" x="1510" y="1944" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-31" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;1. 인식&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="260" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-32" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;현재 배치 준비자세에서 place 직전자세(도착지점으로 부터 세계 Z축으로 1cm 떨어진 좌표)로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="140" x="425" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-33" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="630" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-34" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="860" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-35" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;place 직전자세&lt;/span&gt;에서 place 자세로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;행동 명령시 상품과 바닥에 문제가 없을 정도의 토크세기 요청.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="190" x="1020" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-36" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="1270" y="1050" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-37" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;&lt;br&gt;&lt;div&gt;더이상 로봇팔이 움직이지 않는다.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="1480" y="1050" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-38" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;1.&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;&lt;div&gt;2. 현재 상태가 배치 완료 자세 임을 감지&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="260" y="1407" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-39" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;현재 배치 완료자세에서 후퇴 준비 자세로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="140" x="414" y="1407" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-40" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="640" y="1407" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-41" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;1.&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;&lt;div&gt;2. 현재 상태가&amp;nbsp; &amp;nbsp;후퇴 완료 자세임을 감지&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="245" y="1840" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-42" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;현재 후퇴 완료자세에서 복귀 완료 자세로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="140" x="405" y="1840" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-43" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="605" y="1840" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-44" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;1.&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;&lt;div&gt;2. 현재 상태가 후퇴 준비 자세 임을 감지&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="840" y="1410" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-45" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;div&gt;현재 후퇴준비자세에서 후퇴 완료 자세로 가기위한 좌표 확정.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;div&gt;확정된 좌표로 역기구학을 이용한 목표 관절 각들 계산.&lt;/div&gt;&lt;div&gt;목표 관절각을 위한 궤적 계산 및 생성. 궤적까지 이동 가능 여부 확인.&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;수행 시간 내에 가능할지 판단.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="140" x="994" y="1410" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-46" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;만들어진 궤적을 따라 이동.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="1220" y="1410" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-47" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&amp;nbsp; " vertex="1">
+          <mxGeometry height="130" width="330" x="248" y="2180" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-48" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="운영&lt;br&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;오류 원인을 로그로 남기고 집계파일에 결과를 반영하고 회차 종료. 남은 회차 있을 경우 다음 회차 시작.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="86" width="200" x="248" y="2260" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-50" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;회차 완료&lt;/h1&gt;&lt;p&gt;1.&amp;nbsp;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;결과를 집계한다. 회차를 종료한다.&lt;/span&gt;&lt;/p&gt;" vertex="1">
+          <mxGeometry height="80" width="390" x="245" y="2160" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-51" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="감지&lt;div&gt;1.&lt;br&gt;&lt;div&gt;(현재 로봇 좌표, place 할 좌표 확인)&lt;/div&gt;&lt;/div&gt;&lt;div&gt;2. 현재 상태가 안전기준에 부합하지 않은 상태 임을 확인.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="100" width="100" x="1070" y="2270" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-52" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="판단&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;현 시점기준으로 로봇 자세를 위한 각도 확인.&amp;nbsp;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;기존동작 취소 및&amp;nbsp;&lt;/span&gt;현재 자세를 기준으로 자세 1초간 유지 요청&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="140" x="1230" y="2270" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-53" parent="1" style="rounded=1;whiteSpace=wrap;html=1;absoluteArcSize=1;arcSize=14;strokeWidth=2;roundedPerimeter=1;" value="행동&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;움직이던 로봇이 멈춤 동작 1초간 유지&lt;/div&gt;" vertex="1">
+          <mxGeometry height="210" width="140" x="1430" y="2270" as="geometry" />
+        </mxCell>
+        <mxCell id="G1Sd9IRDlCr5ibGrG-hy-54" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;감시&lt;/h1&gt;&lt;p&gt;안전을 위해 카메라로 상시 감시하여 위험상황 또는 실패 상황 감지시 행동취소 요청 및 회차 종료 처리&lt;/p&gt;" vertex="1">
+          <mxGeometry height="130" width="330" x="1070" y="2120" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
