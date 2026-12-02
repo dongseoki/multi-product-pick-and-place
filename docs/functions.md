@@ -3,9 +3,12 @@
 > 03 Design ① · 작성 이동석(PM) · 검토 이동석(QA·운영) · 상태 작성 · v0.1 · 근거 [D03 요구사항](requirements.md) 및 [흐름도 v4](flow_diagram_v4.drawio)
 
 ## 기능 flow chart
+### 정상 회차
+
 ![flow_p1](./flow_diagram_v4-1_p1.png)
 
-![flow_p2](./flow_diagram_v4-1_p2.png)
+### 감시 정보
+![flow_p2](./flow_diagram_v4-2_p2.png)
 
 ## 표
 | ID | 기능 | 종류 | 요구사항 | 하는 일 |
