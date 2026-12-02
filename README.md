@@ -52,6 +52,9 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개발 환경 명세 | `docs/env.md` | |
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 산출물 목록 갱신 | `docs/register.md` | [`docs/register.md`](docs/register.md) |
 
+## 프로젝트 TODO
+- [TODO](unofficial-doc/TODO.md)
+
 ## 프로젝트 참고 문서
 
 프로젝트 작업과 발표를 위해 별도로 작성한 자료다.
