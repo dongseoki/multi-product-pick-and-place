@@ -7,10 +7,20 @@
 | D03 | [요구사항 명세](requirements.md) | PRD / SRS | 02 Requirements | 이동석(PM) | 이동석(QA·운영) | 작성 | v0.1 | R-01~R-06 |
 | D04 | 테스트 시나리오·요구사항 추적표 | Traceability Matrix | 02 Requirements | 이동석(QA·운영) | 이동석(PM) | 미작성 | — | — |
 | D05 | 계획·WBS·위험 목록 | Project Plan / Risk Register | 02 Requirements | 이동석(PM) | 이동석(자체 검토) | 미작성 | — | — |
-| D06 | [시스템 구조](architecture.md) | System Architecture / ICD | 03 Design | 이동석(시뮬레이션) | 이동석(개발) | 작성 | v0.1 | R-01~R-06 |
-| D07 | [장면 구성표](scene.md) | BOM 대응 | 03 Design | 이동석(시뮬레이션) | 이동석(PM) | 작성 | v0.1 | R-01~R-04, R-06 |
-| D08 | [안전 개념](architecture.md#d08-안전-개념) | Safety Concept | 03 Design | 이동석(시뮬레이션) | 이동석(QA·운영) | 작성 | v0.1 | R-01, R-02, R-04, R-06 |
+| D06 | [시스템 구조](architecture.md) | System Architecture / ICD | 03 Design | 이동석(시뮬레이션) | 이동석(개발) | 초안 | v0.1 | R-01~R-06 |
+| D07 | [장면 구성표](scene.md) | BOM 대응 | 03 Design | 이동석(시뮬레이션) | 이동석(PM) | 초안 | v0.1 | R-01~R-04, R-06 |
+| D08 | [안전 개념](architecture.md#d08-안전-개념) | Safety Concept | 03 Design | 이동석(시뮬레이션) | 이동석(QA·운영) | 초안 | v0.1 | R-01, R-02, R-04, R-06 |
+| — | [기능 분해서](functions.md) | Functional Decomposition | 03 Design | 이동석(PM) | 이동석(QA·운영) | 작성 | v0.1 | R-01~R-06 |
+| — | [개념 설계서](concept.md) | Concept Design | 03 Design | 이동석(PM) | 팀 전원 | 작성 | v0.1 | R-01~R-04 |
+| — | [개발 환경 명세](env.md) | Development Environment Specification | 03 Design | — | — | 작성 | — | — |
 
 이동석이 네 역할을 겸하며, 검토자 칸의 괄호는 해당 문서를 검토할 때 맡는 역할을 나타낸다. 검토자 지정은 검토 완료를 뜻하지 않는다.
 
-상태는 미작성 → 작성 → 검토 → 승인 순서로 갱신한다. 관련 요구사항의 ‘—’는 식별자가 미정임을 뜻한다. D03에서 요구사항 ID를 부여하면 관련 산출물에 해당 ID를 기록하고, D04에서 대응하는 테스트 ID를 연결한다.
+상태는 미작성 → 초안 → 작성 → 검토 → 승인 순서로 갱신한다. 초안은 후속 설계에서 근거를 보완할 문서에 사용한다. ‘—’는 문서에 명시되지 않았거나 해당하지 않는 항목을 뜻한다. D03에서 요구사항 ID를 부여하면 관련 산출물에 해당 ID를 기록하고, D04에서 대응하는 테스트 ID를 연결한다.
+
+## 5일차 작업 사항
+
+- **기능 분해** · D03의 R-01~R-06을 F-01~F-19에 연결했다. 정상 회차의 전이 조건과 상시 감시, 중단 분기, 본시험 판정 흐름을 정리했다.
+- **개념 설계** · 고정형 myCobot 280과 Adaptive Gripper 조합을 선택한 이유를 기록했다. 현재 비교표에는 후보 1개가 등록되어 있다. 박스 정지 위치에 따른 도달 범위와 기존 병 간섭은 본시험 전에 예정 좌표 10쌍의 접근·삽입·후퇴 경로에서 확인한다.
+- **개발 환경 명세** · WSL2, uv, Python 3.12.16, MuJoCo 3.3.7, NumPy, pytest 및 MJCF를 개발 기준으로 기록했다.
+- **산출물 목록 갱신** · 5일차 문서 세 건을 등록하고, 후속 설계에서 보완할 4일차 산출물 D06~D08의 상태를 초안으로 갱신했다.

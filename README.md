@@ -33,7 +33,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 
 ## 강의 공식 산출물
 
-1주차 강의 PDF에서 지정한 제출 파일과 현재 저장소 경로를 정리했다. 작성 상태와 버전은 산출물 목록에서 확인할 수 있다.
+1주차 강의 PDF에서 지정한 제출 파일과 현재 저장소 경로를 정리했다. 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
 
 | 강의 PDF | 산출물 | PDF에서 요구한 파일명 | 저장소 바로가기 |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 4일차 장면과 시스템 구조.pdf | MuJoCo 장면 v0 및 스크린샷 | `scenes/*.xml`, 스크린샷 파일명 미지정 | [`scenes/v0.xml`](scenes/v0.xml) · [스크린샷](docs/scene-v0.png) · [실행 방법과 확인 결과](docs/scene.md#장면-v0-실행과-확인) |
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 기능 분해서 | `docs/functions.md` |  [`docs/functions.md`](docs/functions.md) |
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개념 설계서 | `docs/concept.md` | [`docs/concept.md`](docs/concept.md) |
-| 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개발 환경 명세 | `docs/env.md` | |
+| 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개발 환경 명세 | `docs/env.md` | [`docs/env.md`](docs/env.md) |
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 산출물 목록 갱신 | `docs/register.md` | [`docs/register.md`](docs/register.md) |
 
 ## 프로젝트 TODO

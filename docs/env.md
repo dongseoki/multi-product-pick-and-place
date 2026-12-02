@@ -12,6 +12,3 @@
 | 코드 작성 | 본인,  AI coding agent|
 | 저장소 | github(https://github.com/dongseoki/multi-product-pick-and-place)|
 
-## 왜 설계 초기에 적어 두나
-
-모델 파일 문법, 함수의 입력·출력 형식, 테스트 실행 방법을 이 환경에 맞춘다. AI 코딩 에이전트에 작업을 맡길 때도 이 표를 함께 제공한다.
