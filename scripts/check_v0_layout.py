@@ -1,24 +1,15 @@
 """v0 장면에서 픽 앤 플레이스 경로의 표본 자세마다 접촉을 검사한다."""
 
-from math import atan2, cos, pi, sin
+from math import pi
 from pathlib import Path
 
 import mujoco
 import numpy as np
 
 from check_neck_grasp import BOTTLE, CLOSED, DRIVE, OPEN, START, Trial, vector
-from check_v0_scene import SCENE, SUPPORTS
+from check_v0_scene import HAND_OFFSET, SCENE, SUPPORTS, bottle_bottom_waypoints, yaw_matrix
 
-HAND_OFFSET = np.array([-0.00062, 0.054, -0.1385])  # 그리퍼 원점에서 병 바닥까지의 로컬 오프셋
 PICKUP_YAW = -pi / 2
-LIFT_HEIGHT = 0.060
-APPROACH_HEIGHT = 0.045
-
-
-def yaw_matrix(angle: float) -> np.ndarray:
-    """라디안 단위의 각도로 z축을 회전하는 3×3 회전 행렬을 반환한다."""
-    c, s = cos(angle), sin(angle)
-    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
 
 def check_layout(xml: Path) -> None:
@@ -34,8 +25,7 @@ def check_layout(xml: Path) -> None:
     mujoco.mj_forward(model, data)
     pickup = data.body(BOTTLE).xpos.copy()
     placement = data.site("target_cell_center").xpos.copy()
-    cross = pickup[0] * placement[1] - pickup[1] * placement[0]
-    turn = atan2(cross, np.dot(pickup[:2], placement[:2]))
+    standby, raised, raised_place, turn = bottle_bottom_waypoints(pickup, placement)
 
     # 팔 구동 관절과 그리퍼 연동 관절을 구분해 각 관절의 위치를 계산할 준비를 한다.
     drive = model.joint(DRIVE).id
@@ -60,11 +50,7 @@ def check_layout(xml: Path) -> None:
     jr = np.zeros_like(jp)
     damping = 0.002 * np.eye(len(arm))
     q = np.array(START)
-    # 접근 높이와 들어 올리는 높이를 적용하고 이송이 끝나는 공중 위치를 구한다.
-    standby = pickup + np.array([0, 0, APPROACH_HEIGHT])
-    raised = pickup + np.array([0, 0, LIFT_HEIGHT])
     place_yaw = PICKUP_YAW + turn
-    raised_place = yaw_matrix(turn) @ raised
 
     def solve(bottom: np.ndarray, yaw: float) -> None:
         """병 바닥의 목표점과 요 각도에서 그리퍼 목표 자세를 구하고 팔 관절값 q를 갱신한다."""

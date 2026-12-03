@@ -1,7 +1,7 @@
 """Check the v0 MJCF's occupancy and idle stability, with optional rendering."""
 
 from argparse import ArgumentParser
-from math import cos, radians
+from math import atan2, cos, radians, sin
 from pathlib import Path
 from struct import pack
 from zlib import compress, crc32
@@ -20,6 +20,61 @@ EXPECTED_CELLS = {(-1, -1), (-1, 1), (1, -1)}
 MAX_DRIFT = 0.001
 MAX_TILT_DEG = 1.0
 IDLE_SECONDS = 1.0
+HAND_OFFSET = np.array([-0.00062, 0.054, -0.1385])  # 그리퍼 원점에서 병 바닥까지의 로컬 오프셋
+GOAL_NAMES = ("goal_approach", "goal_grasp", "goal_lift", "goal_above_cell",
+              "goal_place", "goal_retreat", "goal_return")
+
+
+def yaw_matrix(angle: float) -> np.ndarray:
+    """Return the rotation matrix about world Z for an angle in radians."""
+    c, s = cos(angle), sin(angle)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def bottle_bottom_waypoints(
+    pickup: np.ndarray, placement: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Return the approach, lift and above-cell points and the transfer angle."""
+    cross = pickup[0] * placement[1] - pickup[1] * placement[0]
+    turn = atan2(cross, np.dot(pickup[:2], placement[:2]))
+    approach = pickup + [0, 0, 0.045]
+    lifted = pickup + [0, 0, 0.060]
+    above_cell = yaw_matrix(turn) @ lifted
+    return approach, lifted, above_cell, turn
+
+
+def load_scene_with_goals(path: Path) -> mujoco.MjModel:
+    """Add fixed visual sites at the gripper contact-center goals for v0."""
+    spec = mujoco.MjSpec.from_file(str(path))
+    model = spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
+    mujoco.mj_forward(model, data)
+
+    pickup = data.body("bottle_target").xpos
+    neck_offset = data.site("bottle_target_neck_center").xpos - pickup
+    placement = data.site("target_cell_center").xpos
+    approach, lifted, above_cell, _ = bottle_bottom_waypoints(pickup, placement)
+    hand = data.body("gripper_base")
+    home = hand.xpos + hand.xmat.reshape(3, 3) @ (HAND_OFFSET + neck_offset)
+    points = (approach + neck_offset, pickup + neck_offset, lifted + neck_offset,
+              above_cell + neck_offset, placement + neck_offset, above_cell + neck_offset, home)
+
+    for name, point in zip(GOAL_NAMES, points, strict=True):
+        kind = mujoco.mjtGeom.mjGEOM_SPHERE
+        size = (0.006, 0, 0)
+        rgba = (0.05, 0.72, 1, 1)
+        if name == "goal_grasp":
+            # A wider disk remains visible outside the yellow neck marker.
+            kind = mujoco.mjtGeom.mjGEOM_CYLINDER
+            size = (0.023, 0.001, 0)
+        elif name in {"goal_retreat", "goal_return"}:
+            # These goals share (or nearly share) the centers of the blue spheres.
+            kind = mujoco.mjtGeom.mjGEOM_CYLINDER
+            size = (0.013, 0.001, 0)
+            rgba = (0.72, 0.26, 1, 1)
+        spec.worldbody.add_site(name=name, type=kind, pos=point, size=size, rgba=rgba)
+    return spec.compile()
 
 
 def require(condition, message: str) -> None:
@@ -309,15 +364,22 @@ def main() -> None:
     args = parser.parse_args()
     if not (SCENE.parent / "_mycobot" / "robot.xml").is_file():
         parser.error("Missing robot assets. Run scripts/prepare_v0_robot.py as described in docs/scene.md.")
-    model = mujoco.MjModel.from_xml_path(str(SCENE))
+    model = load_scene_with_goals(SCENE)
     data = check_scene(model)
     if args.screenshot:
         screenshot(model, data, args.screenshot, top_down=args.top_down, overview=args.overview)
+
+    mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
+    mujoco.mj_forward(model, data)
+    print("Marker world coordinates at standby [m] (x, y, z)")
+    marker_names = [f"{name}_neck_center" for name in SUPPORTS] + ["target_cell_center", *GOAL_NAMES]
+    for name in marker_names:
+        x, y, z = data.site(name).xpos
+        print(f"  {name}: ({x:.8f}, {y:.8f}, {z:.8f})")
+
     if args.viewer:
         from mujoco import viewer
 
-        mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
-        mujoco.mj_forward(model, data)
         print("Opening MuJoCo viewer at the standby keyframe.", flush=True)
         viewer.launch(model, data)
 

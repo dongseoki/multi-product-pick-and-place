@@ -15,3 +15,7 @@
   - v0 배치 끝점에서 1축 각도는 `2.8564 rad`, 모델 상한은 `2.9321 rad`이므로 상한까지 약 `4.3°`가 남는다. 이는 배치 끝점의 값이다. 병을 칸 중앙에 직립시켰을 때 치수상 여유는 한쪽 `7.5 mm`다. [v0 자세 기록](../docs/scene-model-notes.md#장면-v0-접근-경로-검사) · [장면 치수](../docs/scene.md#구성) · [고정 버전의 제조사 URDF](https://github.com/elephantrobotics/mycobot_ros2/blob/25bec49559ba119395f4d335d3da230bdad494d8/mycobot_description/urdf/mycobot_280_m5/mycobot_280_m5_adaptive_gripper.urdf#L141-L184)
   - 현재 기하 검사는 v0 고정 배치의 674개 자세를 확인했다. 샘플 사이의 연속 충돌과 로봇 자체 충돌은 미검증이다.
   - v0와 예정 작업 영역의 경계 배치에서 삽입·후퇴 전 구간의 관절 한계까지의 최소 여유, 병·그리퍼와 박스·기존 병 사이의 최소 간격 및 해당 자세를 기록한다. 샘플 사이 충돌과 로봇 자체 충돌도 확인한다. 허용 여유와 간격의 기준은 예비 검사 후 정한다.
+
+# mujoco 버전 최신화.
+- [ ] 버전최신화. 4.1.0 등 최신버전으로
+- [ ] wsl에서 mujoco studio 설치해보기.

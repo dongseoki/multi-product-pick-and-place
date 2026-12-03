@@ -58,6 +58,10 @@ uv run --locked python scripts/check_v0_scene.py
 
 마지막 명령에 `--viewer`를 붙이면 대기 자세에서 전체 장면이 보이는 MuJoCo 뷰어가 열린다. `--overview --screenshot docs/scene-v0-overview.png`를 붙이면 1초 대기 후의 전체 화면을 저장한다. `--screenshot`만 사용하면 작업면을 가까이서 촬영하고, `--top-down`을 붙이면 수직 상공에서 촬영한다.
 
+병목의 노란 원판 네 개와 빈 칸 바닥의 초록 점은 측정용 마커다. 장면 검사 명령은 터미널에 대기 자세 기준으로 다섯 마커의 월드 좌표 `(x, y, z)`를 m 단위로 출력한다. 병목 마커는 각 병에, 빈 칸 마커는 박스에 붙어 함께 움직인다.
+
+장면 검사 명령은 v0 경로에서 집게의 두 병목 접촉점 사이 중심을 기준으로 목표 마커 일곱 개도 생성하고 좌표를 출력한다. 파란 마커는 접근(`goal_approach`), 파지(`goal_grasp`), 들기(`goal_lift`), 빈 칸 상부(`goal_above_cell`), 배치(`goal_place`)다. 보라 원판은 후퇴(`goal_retreat`)와 복귀(`goal_return`)다. 후퇴 끝점은 빈 칸 상부와 겹치며, 대기 자세에서 계산한 복귀점은 접근점과 거의 겹친다. 배치점은 빈 칸 바닥의 초록 점에서 병목 중심 높이만큼 위에 있다.
+
 ```text
 PASS: both platforms are 0.900 m high; base-aligned edges, center angle 90.000°
 PASS: 1.720 m static observer on the floor; conservative clearance 0.159 m
