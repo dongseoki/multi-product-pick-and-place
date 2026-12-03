@@ -3,7 +3,7 @@ name = "multi-product-pick-and-place"
 version = "0.1.0"
 requires-python = ">=3.12.16,<3.13"
 dependencies = [
-    "mujoco==3.3.7",
+    "mujoco==4.1.0",
 ]
 
 [dependency-groups]
