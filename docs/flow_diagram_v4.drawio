@@ -112,10 +112,10 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="O5" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#eaf5ff;strokeColor=#4083b8;spacing=6;" value="&lt;b&gt;F-02 손끝 자세와 그리퍼 지지&lt;/b&gt;&lt;br&gt;목표 칸 상부 자세 도달 여부">
+        <mxCell id="O5" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#eaf5ff;strokeColor=#4083b8;spacing=6;" value="&lt;b&gt;F-02 손끝 자세와 그리퍼 지지&lt;/b&gt;&lt;br&gt;목표 칸 상부 자세 도달 여부&lt;br&gt;그리퍼 지지 유지 여부">
           <mxGeometry as="geometry" x="40" y="749" width="365" height="79" />
         </mxCell>
-        <mxCell id="J5" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#fff4da;strokeColor=#b7791f;spacing=6;" value="&lt;b&gt;F-17.5 수직 하강을 시작할지 결정&lt;/b&gt;&lt;br&gt;목표 칸 상부 자세에 도달했으면 수직 하강으로 전이">
+        <mxCell id="J5" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#fff4da;strokeColor=#b7791f;spacing=6;" value="&lt;b&gt;F-17.5 수직 하강을 시작할지 결정&lt;/b&gt;&lt;br&gt;두 조건을 모두 만족하면 수직 하강으로 전이">
           <mxGeometry as="geometry" x="465" y="749" width="415" height="79" />
         </mxCell>
         <mxCell id="A5" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#ecf6ee;strokeColor=#51845d;spacing=6;" value="&lt;b&gt;F-06 수직 하강 · R-02·R-03·R-04&lt;/b&gt;&lt;br&gt;배치 자세 기준 월드 +Z 1 cm를 경유해 하강&lt;br&gt;바닥 지지를 확인할 때까지 그리퍼 지지 유지">
@@ -158,10 +158,10 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="O7" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#eaf5ff;strokeColor=#4083b8;spacing=6;" value="&lt;b&gt;F-02 실제 그리퍼 지지 상태&lt;/b&gt;&lt;br&gt;병에 대한 그리퍼의 지지가 사라졌는지 확인">
+        <mxCell id="O7" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#eaf5ff;strokeColor=#4083b8;spacing=6;" value="&lt;b&gt;F-02 실제 그리퍼 상태&lt;/b&gt;&lt;br&gt;지지 상실·병과의 접촉 해제 여부&lt;br&gt;실제 열림 정도">
           <mxGeometry as="geometry" x="40" y="1001" width="365" height="80" />
         </mxCell>
-        <mxCell id="J7" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#fff4da;strokeColor=#b7791f;spacing=6;" value="&lt;b&gt;F-17.6 후퇴와 안착 관측을 시작할지 결정&lt;/b&gt;&lt;br&gt;실제 해제를 확인하면 t_release 기록&lt;br&gt;같은 시점에 후퇴와 안착 관측 시작">
+        <mxCell id="J7" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#fff4da;strokeColor=#b7791f;spacing=6;" value="&lt;b&gt;F-17.6 후퇴와 안착 관측을 시작할지 결정&lt;/b&gt;&lt;br&gt;지지와 접촉이 모두 해제되면 t_release 기록&lt;br&gt;해제 후 병목을 피할 만큼 열리면 후퇴 허용">
           <mxGeometry as="geometry" x="465" y="1001" width="415" height="80" />
         </mxCell>
         <mxCell id="A7" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#ecf6ee;strokeColor=#51845d;spacing=6;" value="&lt;b&gt;F-09 수직 후퇴·대기 복귀 · R-01·R-04·R-05&lt;/b&gt;&lt;br&gt;실제 후퇴 완료 t_clear와 대기 복귀 t_standby 기록">
@@ -179,7 +179,7 @@
         <mxCell id="e-observe-7" edge="1" parent="1" source="O7" target="J7" value="관측" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#435674;fontColor=#435674;fontSize=13;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
           <mxGeometry as="geometry" relative="1" x="0" y="0" />
         </mxCell>
-        <mxCell id="e-act-7" edge="1" parent="1" source="J7" target="A7" value="예" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#435674;fontColor=#435674;fontSize=13;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+        <mxCell id="e-act-7" edge="1" parent="1" source="J7" target="A7" value="허용" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#435674;fontColor=#435674;fontSize=13;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
           <mxGeometry as="geometry" relative="1" x="0" y="0" />
         </mxCell>
         <mxCell id="e-seat-start" edge="1" parent="1" source="J7" target="O8" value="해제 시각부터" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#435674;fontColor=#435674;fontSize=13;labelBackgroundColor=#ffffff;exitX=0.32;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;">
