@@ -26,7 +26,7 @@
         <mxCell id="J1" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#fff4da;strokeColor=#b7791f;spacing=6;" value="&lt;b&gt;F-17.1 자동 동작을 시작할지 결정&lt;/b&gt;&lt;br&gt;초기화 완료 · 자동 시작&lt;br&gt;오류 · 회차 중단(2쪽)">
           <mxGeometry as="geometry" x="465" y="245" width="415" height="79" />
         </mxCell>
-        <mxCell id="A1" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#ecf6ee;strokeColor=#51845d;spacing=6;" value="&lt;b&gt;F-03 병목 자세에 접근 · R-01·R-04&lt;/b&gt;&lt;br&gt;자동 시작 시각 t_start 기록&lt;br&gt;병목 파지 자세 기준 월드 +Z 5 cm를 경유해 접근">
+        <mxCell id="A1" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#ecf6ee;strokeColor=#51845d;spacing=6;" value="&lt;b&gt;F-03 병목 자세에 접근 · R-01·R-04&lt;/b&gt;&lt;br&gt;자동 시작 시각 t_start 기록&lt;br&gt;병목 파지 자세 기준 월드 +Z 45 mm를 경유해 접근">
           <mxGeometry as="geometry" x="940" y="245" width="480" height="79" />
         </mxCell>
         <mxCell id="e-observe-1" edge="1" parent="1" source="O1" target="J1" value="결과" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#435674;fontColor=#435674;fontSize=13;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
