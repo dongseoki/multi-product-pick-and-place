@@ -43,7 +43,37 @@ def bottle_bottom_waypoints(
     return approach, lifted, above_cell, turn
 
 
-def load_scene_with_goals(path: Path) -> mujoco.MjModel:
+def box_geom_xy_half_extent(model: mujoco.MjModel, data: mujoco.MjData, geom_id: int) -> np.ndarray:
+    """Project a box geom's half extents onto the world X and Y axes."""
+    rotation = data.geom_xmat[geom_id].reshape(3, 3)
+    return np.abs(rotation[:2]) @ model.geom_size[geom_id]
+
+
+def placement_xy_bounds(model: mujoco.MjModel, data: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
+    """Return min/max XY bounds for the v0 bottle center and empty-cell center."""
+    support = model.geom("support").id
+    radius = model.geom("bottle_body").size[0]
+    pickup_margin = box_geom_xy_half_extent(model, data, support) - radius
+    pickup_bounds = data.geom_xpos[support, :2] + np.stack((-pickup_margin, pickup_margin))
+
+    belt = model.geom("conveyor_belt").id
+    belt_half = box_geom_xy_half_extent(model, data, belt)
+    belt_xy = data.geom_xpos[belt, :2]
+    cell_xy = data.site("target_cell_center").xpos[:2]
+    # Express the box footprint relative to the cell, so translating the box
+    # and translating the cell give the same displacement.
+    walls = [i for i in range(model.ngeom) if model.geom(i).name.startswith("box_wall_")]
+    wall_offsets = data.geom_xpos[walls, :2] - cell_xy
+    wall_halves = np.stack([box_geom_xy_half_extent(model, data, geom_id) for geom_id in walls])
+    box_min = (wall_offsets - wall_halves).min(axis=0)
+    box_max = (wall_offsets + wall_halves).max(axis=0)
+    cell_bounds = np.stack((belt_xy - belt_half - box_min, belt_xy + belt_half - box_max))
+    require(np.all(pickup_bounds[0] <= pickup_bounds[1]) and np.all(cell_bounds[0] <= cell_bounds[1]),
+            "Bottle or box footprint does not fit on its support")
+    return pickup_bounds, cell_bounds
+
+
+def load_scene_with_goals(path: Path) -> tuple[mujoco.MjModel, dict[str, np.ndarray]]:
     """Add fixed visual sites at the gripper contact-center goals for v0."""
     spec = mujoco.MjSpec.from_file(str(path))
     model = spec.compile()
@@ -59,6 +89,13 @@ def load_scene_with_goals(path: Path) -> mujoco.MjModel:
     home = hand.xpos + hand.xmat.reshape(3, 3) @ (HAND_OFFSET + neck_offset)
     points = (approach + neck_offset, pickup + neck_offset, lifted + neck_offset,
               above_cell + neck_offset, placement + neck_offset, above_cell + neck_offset, home)
+    pickup_bounds, cell_bounds = placement_xy_bounds(model, data)
+    pickup_neck_bounds = pickup_bounds + neck_offset[:2]
+    cell_neck_bounds = cell_bounds + neck_offset[:2]
+    goal_bounds = dict(zip(GOAL_NAMES, (
+        pickup_neck_bounds, pickup_neck_bounds, pickup_neck_bounds,
+        cell_neck_bounds, cell_neck_bounds, cell_neck_bounds, np.stack((home[:2], home[:2])),
+    ), strict=True))
 
     for name, point in zip(GOAL_NAMES, points, strict=True):
         kind = mujoco.mjtGeom.mjGEOM_SPHERE
@@ -74,7 +111,15 @@ def load_scene_with_goals(path: Path) -> mujoco.MjModel:
             size = (0.013, 0.001, 0)
             rgba = (0.72, 0.26, 1, 1)
         spec.worldbody.add_site(name=name, type=kind, pos=point, size=size, rgba=rgba)
-    return spec.compile()
+        # The retreat shares the above-cell plane. Return already has a point marker.
+        if name not in {"goal_retreat", "goal_return"}:
+            lower, upper = goal_bounds[name]
+            x, y = (lower + upper) / 2
+            half_x, half_y = (upper - lower) / 2
+            color = (0.05, 0.72, 1, 0.28) if name in GOAL_NAMES[:3] else (0.76, 0.30, 1, 0.28)
+            spec.worldbody.add_site(name=f"{name}_range", type=mujoco.mjtGeom.mjGEOM_BOX,
+                                    pos=(x, y, point[2]), size=(half_x, half_y, 0.0004), rgba=color)
+    return spec.compile(), goal_bounds
 
 
 def require(condition, message: str) -> None:
@@ -364,7 +409,7 @@ def main() -> None:
     args = parser.parse_args()
     if not (SCENE.parent / "_mycobot" / "robot.xml").is_file():
         parser.error("Missing robot assets. Run scripts/prepare_v0_robot.py as described in docs/scene.md.")
-    model = load_scene_with_goals(SCENE)
+    model, goal_bounds = load_scene_with_goals(SCENE)
     data = check_scene(model)
     if args.screenshot:
         screenshot(model, data, args.screenshot, top_down=args.top_down, overview=args.overview)
@@ -376,6 +421,11 @@ def main() -> None:
     for name in marker_names:
         x, y, z = data.site(name).xpos
         print(f"  {name}: ({x:.8f}, {y:.8f}, {z:.8f})")
+
+    print("Goal placement ranges [m] (fixed Z)")
+    for name, ((x_min, y_min), (x_max, y_max)) in goal_bounds.items():
+        z = data.site(name).xpos[2]
+        print(f"  {name}: X {x_min:.8f} ~ {x_max:.8f}, Y {y_min:.8f} ~ {y_max:.8f}, Z {z:.8f}")
 
     if args.viewer:
         from mujoco import viewer

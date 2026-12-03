@@ -62,6 +62,8 @@ uv run --locked python scripts/check_v0_scene.py
 
 장면 검사 명령은 v0 경로에서 집게의 두 병목 접촉점 사이 중심을 기준으로 목표 마커 일곱 개도 생성하고 좌표를 출력한다. 파란 마커는 접근(`goal_approach`), 파지(`goal_grasp`), 들기(`goal_lift`), 빈 칸 상부(`goal_above_cell`), 배치(`goal_place`)다. 보라 원판은 후퇴(`goal_retreat`)와 복귀(`goal_return`)다. 후퇴 끝점은 빈 칸 상부와 겹치며, 대기 자세에서 계산한 복귀점은 접근점과 거의 겹친다. 배치점은 빈 칸 바닥의 초록 점에서 병목 중심 높이만큼 위에 있다.
 
+`Goal placement ranges`에는 목표점별 월드 X·Y 최솟값과 최댓값, 고정 Z를 m 단위로 출력한다. 뷰어에서 하늘색 반투명 영역은 병 바닥 전체가 투입 받침에 올라오는 범위(기준 대비 X·Y 각 ±10 mm)다. 보라색 반투명 영역은 박스가 방향을 유지한 채 전체가 벨트 위에 올라올 때 빈 칸 중심이 이동하는 범위(기준 대비 X·Y 각 ±27.5 mm)다. 빈 칸 상부와 후퇴는 영역 하나를 공유하며, 고정된 대기 자세로 복귀하는 목표는 점 하나로 표시한다. 이 범위는 배치 치수에서 계산한 최대 후보 영역이다. 경로의 관절 한계와 간섭은 회차별로 확인해야 한다.
+
 ```text
 PASS: both platforms are 0.900 m high; base-aligned edges, center angle 90.000°
 PASS: 1.720 m static observer on the floor; conservative clearance 0.159 m

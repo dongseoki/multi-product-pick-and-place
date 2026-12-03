@@ -101,7 +101,7 @@
       <!-- [8] 병을 내려놓을 빈 칸의 초록색 바닥. pos는 상자 로컬 좌표다. -->
       <geom class="fixture" name="target_cell_floor" size=".03625 .03625 .0025"
             pos=".03625 .03625 .0025" rgba=".45 .68 .57 1"/>
-      <site name=" " pos=".035 .035 .005" size=".004" rgba=".15 .80 .38 1"/>
+      <site name="target_cell_center" pos=".035 .035 .005" size=".004" rgba=".15 .80 .38 1"/>
       <geom class="fixture" name="box_wall_x0" size=".0025 .0725 .020" pos="-.070 0 .025"/>
       <geom class="fixture" name="box_wall_x1" size=".0025 .0725 .020" pos="0 0 .025"/>
       <geom class="fixture" name="box_wall_x2" size=".0025 .0725 .020" pos=".070 0 .025"/>
