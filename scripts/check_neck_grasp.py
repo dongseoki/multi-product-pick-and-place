@@ -1,4 +1,4 @@
-"""Simulate one commanded close, lift, and hold with the pinned myCobot URDF."""
+"""지정된 리비전의 myCobot 모델로 병목 파지, 들어 올리기, 유지 동작을 한 차례 시뮬레이션한다."""
 
 from argparse import ArgumentParser
 from dataclasses import dataclass, field
@@ -12,7 +12,7 @@ import mujoco
 
 from check_mycobot_model import DRIVE, prepare_urdf
 
-# Single-bottle test poses (radians in manufacturer arm-joint order).
+# 병 한 개를 시험할 때 사용하는 팔 자세. 제조사 관절 순서대로 라디안 값을 나열한다.
 START = (-0.00625177, -1.62534365, 2.17351433, -0.55637027, 0.00625150, -0.00005529)
 LIFT = (-0.00625419, -1.36386027, 1.88549590, -0.52983521, 0.00625395, -0.00005531)
 OPEN, CLOSED = 0.15, -0.50
@@ -28,10 +28,17 @@ NECK = "bottle_neck"
 
 
 def vector(numbers) -> str:
+    """숫자들을 공백으로 이어 MuJoCo XML의 벡터 속성에 쓸 문자열로 반환한다."""
     return " ".join(map(str, numbers))
 
 
 def configure_model(urdf: Path, source: ET.Element):
+    """제조사 URDF에 제어기, 관절 연동 제약, 병과 받침대를 추가한다.
+
+    source는 URDF의 XML 루트다. 구성한 MuJoCo 모델, 팔 관절 이름 목록,
+    그리퍼 관절별 연동 계수와 오프셋을 반환한다.
+    """
+    # URDF를 불러온 뒤 장면과 제어 설정을 편집할 수 있게 MuJoCo XML로 저장한다.
     raw = mujoco.MjModel.from_xml_path(str(urdf))
     xml = urdf.with_suffix(".xml")
     mujoco.mj_saveLastXML(str(xml), raw)
@@ -42,6 +49,7 @@ def configure_model(urdf: Path, source: ET.Element):
     if world is None or asset is None:
         raise RuntimeError("Imported model must have a worldbody and mesh assets")
 
+    # 독립 관절에는 위치 제어기를 달고 종속 관절에는 구동 관절을 따르는 제약을 건다.
     actuators = ET.SubElement(root, "actuator")
     equality = ET.SubElement(root, "equality")
     arm = []
@@ -75,23 +83,24 @@ def configure_model(urdf: Path, source: ET.Element):
     if len(arm) != len(START) or len(coupled) != 6:
         raise RuntimeError("Unexpected arm or gripper joint count")
 
+    # 시작 자세에서 그리퍼 안쪽 패드에 병목이 오도록 병 바닥 위치를 구한다.
     posed = mujoco.MjData(raw)
     for name, angle in zip(arm, START, strict=True):
         posed.joint(name).qpos[0] = angle
     mujoco.mj_forward(raw, posed)
     hand = posed.body("gripper_base")
-    # Align the upright bottle neck with the inner pads in the starting pose.
     bottom = hand.xpos + hand.xmat.reshape(3, 3) @ (-0.00062, 0.054, -0.0085)
     bottom[2] -= 0.130
 
+    # 적분기와 로봇 중력 보상을 설정하고 병을 놓을 받침대를 만든다.
     ET.SubElement(
         root, "option", timestep=str(DT), integrator="implicitfast",
         iterations="80", cone="elliptic",
     )
     for body in world.iter("body"):
         body.set("gravcomp", "1")
+    # 로봇의 자체 충돌을 제외하고 로봇과 병·받침대 사이의 접촉을 검사한다.
     for geom in world.iter("geom"):
-        # Isolate robot–bottle and robot–support contacts from robot self-collision.
         geom.set("contype", "1")
         geom.set("conaffinity", "6")
     ET.SubElement(
@@ -100,6 +109,7 @@ def configure_model(urdf: Path, source: ET.Element):
         contype="4", conaffinity="2",
     )
 
+    # 병 어깨의 테이퍼 메시를 만들고 부위별 접촉을 구분할 수 있도록 형상을 나눈다.
     shoulder = (
         (radius * cos(tau * i / 32), radius * sin(tau * i / 32), z)
         for radius, z in ((0.025, -0.005), (0.012, 0.005)) for i in range(32)
@@ -126,6 +136,8 @@ def configure_model(urdf: Path, source: ET.Element):
 
 @dataclass
 class Trial:
+    """한 차례 시험에서 들어 올린 높이, 유지 구간의 상태, 최초 접촉 시각을 기록한다."""
+
     peak_lift: float = 0.0
     hold_lift: float = float("inf")
     two_finger_hold: int = 0
@@ -135,7 +147,11 @@ class Trial:
     forbidden: dict[tuple[str, str], float] = field(default_factory=dict)
 
     def record_contact(self, part: str, link: str, time: float) -> bool:
-        """Record contact; report whether it supports the two-finger neck criterion."""
+        """병 부위와 로봇 링크의 접촉을 분류한다.
+
+        병목과 지정 손가락의 접촉은 True를 반환한다. 그 밖의 접촉은 허용된
+        부수 접촉 또는 금지 접촉으로 처음 관측된 시각을 기록하고 False를 반환한다.
+        """
         if part == NECK and link in FINGERS:
             return True
         if part in ALLOWED_SECONDARY_PARTS and link in FINGER_LINKS:
@@ -146,6 +162,7 @@ class Trial:
 
     @property
     def passed(self) -> bool:
+        """유지 구간의 양손가락 병목 접촉, 받침대 이탈, 최소 높이와 금지 접촉 여부로 통과를 판정한다."""
         return (
             not self.forbidden
             and self.hold_steps > 0
@@ -156,6 +173,12 @@ class Trial:
 
 
 def run_trial(model, arm, coupled, trace=None) -> Trial:
+    """그리퍼를 닫고 병을 들어 올려 유지하는 시험을 실행한 뒤 측정 결과를 반환한다.
+
+    arm은 팔 관절 이름 목록이고, coupled는 그리퍼 관절별 연동 계수와 오프셋이다.
+    trace 목록을 넘기면 재생용으로 시각, 관절 위치, 관절 속도를 표본마다 기록한다.
+    """
+    # 팔을 시작 자세에 놓고 그리퍼를 연 뒤 병의 초기 높이를 기준값으로 저장한다.
     data = mujoco.MjData(model)
     for name, angle in zip(arm, START, strict=True):
         data.joint(name).qpos[0] = angle
@@ -169,6 +192,8 @@ def run_trial(model, arm, coupled, trace=None) -> Trial:
     result = Trial()
 
     def observe(holding: bool) -> None:
+        """현재 상태의 병 접촉과 상승 높이를 기록하고, 유지 중이면 구간 통계도 갱신한다."""
+        # 병과 접촉한 대상 중 받침대와 병목을 잡은 손가락을 따로 집계한다.
         fingers = set()
         supported = False
         for contact in data.contact:
@@ -186,6 +211,7 @@ def run_trial(model, arm, coupled, trace=None) -> Trial:
             if result.record_contact(part, link, data.time):
                 fingers.add(link)
 
+        # 전체 시험의 최고 상승 높이와 유지 구간의 최저 상승 높이를 구분한다.
         height = data.body(BOTTLE).xpos[2] - initial_z
         result.peak_lift = max(result.peak_lift, height)
         if holding:
@@ -197,6 +223,7 @@ def run_trial(model, arm, coupled, trace=None) -> Trial:
     observe(False)
     if trace is not None:
         trace.append((data.time, data.qpos.copy(), data.qvel.copy()))
+    # 시간에 따라 닫기와 들어 올리기의 진행률을 계산해 제어 목표를 보간한다.
     for step in range(round(END / DT)):
         time = step * DT
         close = min(max((time - 0.20) / 0.55, 0.0), 1.0)
@@ -204,20 +231,22 @@ def run_trial(model, arm, coupled, trace=None) -> Trial:
         for name, start, end in zip(arm, START, LIFT, strict=True):
             data.actuator(name).ctrl[0] = start + (end - start) * lift
         data.actuator(DRIVE).ctrl[0] = OPEN + (CLOSED - OPEN) * close
-        # After reset only the actuators move the robot; the bottle is always free.
+        # 초기화 이후 로봇은 제어기로 움직이고, 병의 움직임은 물리 시뮬레이션으로 계산한다.
         mujoco.mj_step(model, data)
         observe(time >= HOLD_START)
         if trace is not None and (step + 1) % 10 == 0:
             trace.append((data.time, data.qpos.copy(), data.qvel.copy()))
+    # 종료 시각과 경고를 확인해 시뮬레이션이 정상적으로 끝났는지 검사한다.
     if abs(data.time - END) > DT or any(w.number for w in data.warning):
         raise RuntimeError("Simulation reported a warning or reset during the trial")
     return result
 
 
 def show_replay(model, trace) -> None:
-    """Replay sampled simulation states without altering the measured trial."""
+    """기록한 시뮬레이션 상태를 별도의 MuJoCo 데이터에 적용해 뷰어에서 재생한다."""
     from mujoco import viewer
 
+    # 병의 각 부위를 색으로 구분해 접촉 위치를 쉽게 확인할 수 있게 한다.
     data = mujoco.MjData(model)
     for name, color in (
         ("bottle_body", (0.25, 0.64, 0.86, 1)),
@@ -228,6 +257,7 @@ def show_replay(model, trace) -> None:
         model.geom(name).rgba = color
 
     def set_frame(frame) -> None:
+        """프레임의 시각, 관절 위치, 관절 속도를 복원하고 해당 자세의 장면을 계산한다."""
         data.time, qpos, qvel = frame
         data.qpos[:] = qpos
         data.qvel[:] = qvel
@@ -243,7 +273,7 @@ def show_replay(model, trace) -> None:
             window.opt.flags[mujoco.mjtVisFlag.mjVIS_CONTACTPOINT] = True
 
         print("Viewer opened: replaying at 0.25x. Close the window to exit.", flush=True)
-        # Pause on the initial and final pose so the viewer has time to inspect both.
+        # 0.25배속으로 반복 재생하고 시작과 끝 자세에서는 잠시 멈춘다.
         period = 1.0 + END * 4 + 2.0
         start = monotonic()
         while window.is_running():
@@ -256,7 +286,7 @@ def show_replay(model, trace) -> None:
 
 
 def print_result(model, result: Trial) -> None:
-
+    """모델 구성, 상승 높이, 접촉 통계와 시험 통과 여부를 콘솔에 출력한다."""
     print(f"Model: {model.nu} position actuators, {model.neq} joint couplings")
     print(
         "Bottle lift (peak / hold minimum): "
@@ -278,6 +308,7 @@ def print_result(model, result: Trial) -> None:
 
 
 def main() -> int:
+    """파지 시험을 실행하고 선택적으로 재생한 뒤 통과 시 0, 실패 시 1을 반환한다."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--viewer", action="store_true", help="replay the trial in the MuJoCo GUI")
     args = parser.parse_args()
