@@ -51,7 +51,14 @@ def configure_model(urdf: Path, source: ET.Element):
 
     # 독립 관절에는 위치 제어기를 달고 종속 관절에는 구동 관절을 따르는 제약을 건다.
     actuators = ET.SubElement(root, "actuator")
-    equality = ET.SubElement(root, "equality")
+    # 최신 URDF 가져오기에서 생성한 mimic 제약을 같은 관절 쌍으로 재사용한다.
+    equality = root.find("equality")
+    if equality is None:
+        equality = ET.SubElement(root, "equality")
+    imported_couplings = {
+        (constraint.get("joint1"), constraint.get("joint2")): constraint
+        for constraint in equality.findall("joint")
+    }
     arm = []
     coupled = {DRIVE: (1.0, 0.0)}
     for joint in source.findall("joint"):
@@ -65,10 +72,11 @@ def configure_model(urdf: Path, source: ET.Element):
             multiplier = float(mimic.get("multiplier", "1"))
             offset = float(mimic.get("offset", "0"))
             coupled[name] = (multiplier, offset)
-            ET.SubElement(
-                equality, "joint", joint1=name, joint2=DRIVE,
-                polycoef=vector((offset, multiplier, 0, 0, 0)), solref="0.004 1",
-            )
+            constraint = imported_couplings.get((name, DRIVE))
+            if constraint is None:
+                constraint = ET.SubElement(equality, "joint", joint1=name, joint2=DRIVE)
+            constraint.set("polycoef", vector((offset, multiplier, 0, 0, 0)))
+            constraint.set("solref", "0.004 1")
             continue
         is_gripper = name == DRIVE
         if not is_gripper:
@@ -131,7 +139,10 @@ def configure_model(urdf: Path, source: ET.Element):
             contype="2", conaffinity="5", friction="0.8 0.005 0.001", condim="4", **shape,
         )
     tree.write(xml, encoding="utf-8")
-    return mujoco.MjModel.from_xml_path(str(xml)), arm, coupled
+    model = mujoco.MjModel.from_xml_path(str(xml))
+    if model.neq != len(coupled) - 1:
+        raise RuntimeError(f"Unexpected gripper coupling count: {model.neq}")
+    return model, arm, coupled
 
 
 @dataclass
