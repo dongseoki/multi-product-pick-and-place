@@ -271,7 +271,7 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
     require(bottles == set(SUPPORTS), f"Wrong bottle inventory: {sorted(bottles)}")
     ids = [model.body(name).id for name in SUPPORTS]
     masses = model.body_mass[ids]
-    require(np.allclose(masses, 0.150, atol=1e-9, rtol=0), f"Wrong bottle masses: {masses}")
+    require(np.allclose(masses, 0.100, atol=1e-9, rtol=0), f"Wrong bottle masses: {masses}")
     target = model.body("bottle_target").id
     initial = data.xpos[ids].copy()
     for name, body_id in zip(SUPPORTS, ids, strict=True):

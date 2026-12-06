@@ -45,6 +45,13 @@
   </default>
   <worldbody>
     <light pos=".5 -1.4 2.4" dir="-.3 .5 -1" diffuse=".88 .88 .88" directional="true"/>
+    <!-- 작업 관찰용 고정 카메라. 같은 벽면(x = 1.25 m)에 바닥 기준 2.4 m 높이로 설치한다. -->
+    <!-- 투입부를 약 33.5도 내려다본다. -->
+    <camera name="pickup_view" mode="fixed" pos="1.25 -1.8 1.488" fovy="60"
+            xyaxes=".85513275 .51840909 0 -.28640039 .47242681 .83353928"/>
+    <!-- 빈 칸을 약 42.6도 내려다본다. -->
+    <camera name="packing_view" mode="fixed" pos="1.25 1.15 1.488" fovy="60"
+            xyaxes="-.65100973 .75906939 0 -.51398264 -.44081306 .73587071"/>
     <!-- [9] 격자 바닥. 월드 z = -0.912 m에 놓인 물리 평면. -->
     <geom name="ground" type="plane" pos="0 0 -.912" size="3 3 .05"
           material="grid" contype="4" conaffinity="2"/>
