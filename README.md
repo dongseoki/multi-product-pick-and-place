@@ -52,12 +52,12 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 개발 환경 명세 | `docs/env.md` | [`docs/env.md`](docs/env.md) |
 | 팀프로젝트 5일차 기능 분해와 개념 설계.pdf | 산출물 목록 갱신 | `docs/register.md` | [`docs/register.md`](docs/register.md) |
 | 팀프로젝트 6일차 기구설계.pdf | 기구 설계서 | `docs/mechanism.md` | [`docs/mechanism.md`](docs/mechanism.md) |
-| 팀프로젝트 6일차 기구설계.pdf | MuJoCo 모델 파일 | `models/*.xml` (로봇 A 예시 `models/arm_A_v1.xml`, `models/arm_A_v2.xml`) | [`models/arm_A_v1.xml`](models/arm_A_v1.xml) · [`models/arm_A_v2.xml`](models/arm_A_v2.xml) |
+| 팀프로젝트 6일차 기구설계.pdf | MuJoCo 모델 파일 | `models/*.xml` (로봇 A 예시 `models/arm_A_v1.xml`, `models/arm_A_v2.xml`) | 프로젝트 로봇 모델 `scenes/_mycobot/robot.xml` ([Quick Start](#quick-start)에서 생성) · 실행 장면 [`scenes/v0.xml`](scenes/v0.xml) |
 | 팀프로젝트 6일차 기구설계.pdf | 도달 여부 확인 그림 | PNG 형식, 파일명 미지정 | [`docs/arm_A_reach.png`](docs/arm_A_reach.png) |
 | 팀프로젝트 6일차 기구설계.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [갱신내용](docs/scene.md) |
 | 팀프로젝트 6일차 기구설계.pdf | 산출물 목록 갱신 (4쪽 작업 항목) | `docs/register.md` | [6일차 산출물 목록](docs/register.md#6일차-산출물) |
 
-6일차 파일에는 강의안의 로봇 A(음료 진열 로봇팔) 예시를 담았다.
+강의안의 로봇 A(음료 진열 로봇팔) 모델과 도달 그림은 [기구 설계 예시](docs/mechanism_example.md)에 정리했다.
 
 ## 프로젝트 TODO
 - [TODO](unofficial-doc/TODO.md)
