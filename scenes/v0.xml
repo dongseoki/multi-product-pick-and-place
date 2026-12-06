@@ -28,7 +28,7 @@
     <default class="bottle">
       <geom type="cylinder" contype="2" conaffinity="7" friction=".8 .005 .001" condim="4"/>
       <default class="bottle_body">
-        <geom size=".025 .055" pos="0 0 .055" mass=".110" rgba=".18 .51 .75 1"/>
+        <geom size=".025 .055" pos="0 0 .055" mass=".060" rgba=".18 .51 .75 1"/>
       </default>
       <default class="bottle_shoulder">
         <geom type="mesh" mesh="shoulder_taper" pos="0 0 .115" mass=".010" rgba=".80 .52 .26 1"/>
