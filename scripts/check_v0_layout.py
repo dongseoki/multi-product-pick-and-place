@@ -1,5 +1,6 @@
 """v0 장면에서 픽 앤 플레이스 경로의 표본 자세마다 접촉을 검사한다."""
 
+from collections.abc import Callable
 from math import pi
 from pathlib import Path
 
@@ -12,11 +13,14 @@ from check_v0_scene import HAND_OFFSET, SCENE, SUPPORTS, bottle_bottom_waypoints
 PICKUP_YAW = -pi / 2
 
 
-def check_layout(xml: Path) -> None:
+def check_layout(
+    xml: Path,
+    on_pose: Callable[[str, mujoco.MjModel, mujoco.MjData, list[int]], None] | None = None,
+) -> None:
     """장면 XML을 불러와 경로의 도달 여부와 허용 접촉 조건을 검사한다.
 
     표본 자세를 구할 수 없거나 관절 한계 위반 또는 금지 접촉이 발견되면
-    RuntimeError를 발생시킨다.
+    RuntimeError를 발생시킨다. on_pose가 주어지면 검사 직후 각 표본의 상태를 전달한다.
     """
     # 대기 자세를 기준으로 병과 배치 지점 사이의 수평 회전각을 구한다.
     model = mujoco.MjModel.from_xml_path(str(xml))
@@ -116,6 +120,9 @@ def check_layout(xml: Path) -> None:
                 f"{phase}: {model.body(model.geom_bodyid[a]).name} touched "
                 f"{model.geom(b).name} at {tool_bottom}"
             )
+
+        if on_pose is not None:
+            on_pose(phase, model, data, joint_ids)
 
     def linear(phase, start, end, yaw, grip, carry, parked_bottle) -> None:
         """양 끝점을 포함해 직선 구간을 최대 1 mm 간격으로 검사한다.
