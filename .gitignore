@@ -307,6 +307,9 @@ $RECYCLE.BIN/
 [Ll]ib64
 [Ll]ocal
 [Ss]cripts
+!/scripts/
+/scripts/*
+!/scripts/plot_v0_static_torque.py
 pyvenv.cfg
 .venv
 pip-selfcheck.json

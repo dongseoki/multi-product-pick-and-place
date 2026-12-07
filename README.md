@@ -33,7 +33,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 
 ## 강의 공식 산출물
 
-1~6일차 강의 PDF에서 지정한 제출 파일과 현재 저장소 경로를 정리했다. 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
+1~7일차 강의 PDF에서 지정한 제출 파일과 현재 저장소 경로를 정리했다. 기존 산출물의 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
 
 | 강의 PDF | 산출물 | PDF에서 요구한 파일명 | 저장소 바로가기 |
 | --- | --- | --- | --- |
@@ -56,8 +56,12 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 6일차 기구설계.pdf | 도달 여부 확인 그림 | PNG 형식, 파일명 미지정 | [평면 확인 그림](docs/scene-v0-top-goal-ranges.png) · [측면 확인 그림](docs/scene-v0-side-goal-heights.png) |
 | 팀프로젝트 6일차 기구설계.pdf | D07 장면 구성표 갱신 | `docs/scene.md` |  |
 | 팀프로젝트 6일차 기구설계.pdf | 산출물 목록 갱신 (4쪽 작업 항목) | `docs/register.md` | [6일차 산출물 목록](docs/register.md#6일차-산출물) |
-
-강의안의 로봇 A(음료 진열 로봇팔) 모델과 도달 그림은 [기구 설계 예시](docs/mechanism_example.md)에 정리했다.
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 구동·전기 설계서 | `docs/drive.md` | 미작성 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 센서 설계서 | `docs/sensors.md` | 미작성 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 부품 목록(BOM) | `docs/bom.md` | 미작성 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 확인 그림 | 파일명 미지정 | 미작성 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 모터·센서를 반영한 MuJoCo 모델 갱신 | `models/` | 갱신 예정 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [기존 장면 구성표](docs/scene.md) · 7일차 갱신 예정 |
 
 ## 프로젝트 TODO
 - [TODO](unofficial-doc/TODO.md)
