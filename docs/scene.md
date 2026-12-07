@@ -1,6 +1,6 @@
 # D07 장면 구성표 — 병목 파지 장면 v0
 
-> D07 · 작성 이동석(시뮬레이션) · 검토 이동석(PM) · 상태 작성 · v0.1
+> D07 · 작성 이동석(시뮬레이션) · 검토 이동석(PM) · 상태 작성 · v0.2
 >
 > 아래 수치는 장면 v0의 시뮬레이션 가정값이다. 길이는 m, 질량은 kg로 적는다.
 
@@ -17,7 +17,7 @@
 | 항목 | 이름 | 개수 | 형상·규격 | 질량·초기 상태 |
 | --- | --- | ---: | --- | --- |
 | 로봇 모델 | 로봇팔·그리퍼 | 1세트 | [팀 차터](charter_v2.md)의 myCobot 280 M5Stack + Adaptive Gripper. 단일 병 시험을 통과한 제조사 URDF와 MuJoCo 구동 구성을 v0의 기반으로 쓴다. | 베이스 고정. v0 초기 상태는 아래 대기 자세와 열린 그리퍼를 사용한다. |
-| 작업 물체 | `bottle_target`, `bottle_placed_1`~`bottle_placed_3` | 4 | 동일한 원통형 단순 모델. 전체 높이 0.150, 몸통 지름 0.050, 병목 지름 0.024, 뚜껑 지름 0.030 | 병 하나당 0.150. 대상 병은 투입 구역에, 기존 병은 각각 지정 칸 중앙에 직립한다. |
+| 작업 물체 | `bottle_target`, `bottle_placed_1`~`bottle_placed_3` | 4 | 동일한 원통형 단순 모델. 전체 높이 0.150, 몸통 지름 0.050, 병목 지름 0.024, 뚜껑 지름 0.030 | 병 하나당 0.100. 대상 병은 투입 구역에, 기존 병은 각각 지정 칸 중앙에 직립한다. |
 | 고정물 | `packing_box` | 1 | 2×2 박스. 한 칸의 내부 가로 × 세로 × 깊이: 0.065 × 0.065 × 0.040. 외벽·칸막이·바닥 두께: 각 0.005. 병을 칸 중앙에 놓았을 때 치수상 좌우 여유: 각 0.0075 | `conveyor_belt` 위에 놓고 회차 중에는 고정한다. v0에서는 박스 위치를 한 곳으로 고정한다. |
 | 고정물 | `conveyor_belt` | 1 | B라인 적재 구간을 0.200 × 0.200 × 0.020(진행 방향 길이 × 폭 × 두께)의 정지한 벨트 표면으로 단순화한다. 모터·롤러 및 벨트 구동은 모델링하지 않는다. | 회차 중 정지 상태인 고정물. |
 | 고정물 | `pickup_zone` | 1 | 투입 구역은 작업면의 0.080 × 0.080 영역으로 표시한다. | 기준 회차에서 병 바닥 중심은 구역 중앙에 놓는다. 구역 표시는 충돌 형상으로 쓰지 않는다. |
@@ -69,9 +69,9 @@ uv run --locked python scripts/check_v0_scene.py
 ```text
 PASS: both platforms are 0.900 m high; base-aligned edges, center angle 90.000°
 PASS: 1.720 m static observer on the floor; conservative clearance 0.159 m
-PASS: 4 bottles, total 0.600 kg
+PASS: 4 bottles, total 0.400 kg
 PASS: 3 occupied cells, 1 empty target cell (+x, +y)
-PASS: standby held for 1.000 s; max bottle drift 0.572 mm
+PASS: standby held for 1.000 s; max bottle drift 0.115 mm
 PASS: only bottle-base support contacts; all 4 bottles supported after settling
 ```
 
@@ -82,4 +82,4 @@ PASS: only bottle-base support contacts; all 4 bottles supported after settling
 ## 검증 기준
 
 - **작업대·작업자** — 두 작업면의 높이는 0.900 m다. 작업자의 양발이 바닥에 닿고 충돌은 비활성화되어 있다. 바닥에 투영한 작업자 범위와 로봇의 최대 도달 범위 사이 간격은 0.150 m 이상이다.
-- **XML·초기 배치** — XML이 로드되고 병 4개의 총질량은 0.600 kg이다. 박스는 벨트 표면에 놓이며 기존 병은 3칸을 채우고 목표 칸은 비워 둔다. 대상 병은 투입 구역에 직립한다. 초기 자세와 대기 1초 동안 의도하지 않은 겹침이나 병의 튀어 오름·넘어짐이 없고, 대기 종료 시 병 4개가 모두 지정된 바닥면에 지지된다.
+- **XML·초기 배치** — XML이 로드되고 병 4개의 총질량은 0.400 kg이다. 박스는 벨트 표면에 놓이며 기존 병은 3칸을 채우고 목표 칸은 비워 둔다. 대상 병은 투입 구역에 직립한다. 초기 자세와 대기 1초 동안 의도하지 않은 겹침이나 병의 튀어 오름·넘어짐이 없고, 대기 종료 시 병 4개가 모두 지정된 바닥면에 지지된다.
