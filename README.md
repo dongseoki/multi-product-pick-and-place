@@ -56,12 +56,13 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 6일차 기구설계.pdf | 도달 여부 확인 그림 | PNG 형식, 파일명 미지정 | [평면 확인 그림](docs/scene-v0-top-goal-ranges.png) · [측면 확인 그림](docs/scene-v0-side-goal-heights.png) |
 | 팀프로젝트 6일차 기구설계.pdf | D07 장면 구성표 갱신 | `docs/scene.md` |  |
 | 팀프로젝트 6일차 기구설계.pdf | 산출물 목록 갱신 (4쪽 작업 항목) | `docs/register.md` | [6일차 산출물 목록](docs/register.md#6일차-산출물) |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | 구동·전기 설계서 | `docs/drive.md` | 미작성 |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | 센서 설계서 | `docs/sensors.md` | 미작성 |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | 부품 목록(BOM) | `docs/bom.md` | 미작성 |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | 확인 그림 | 파일명 미지정 | 미작성 |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | 모터·센서를 반영한 MuJoCo 모델 갱신 | `models/` | 갱신 예정 |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [기존 장면 구성표](docs/scene.md) · 7일차 갱신 예정 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 구동·전기 설계서 | `docs/drive.md` | [구동·전기 설계서](docs/drive.md) |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 센서 설계서 | `docs/sensors.md` | [센서 설계서](docs/sensors.md) |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 부품 목록(BOM) | `docs/bom.md` | [부품 목록](docs/bom.md) |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 확인 그림 | 파일명 미지정 | [토크 그래프](docs/v0-static-torque.png) · [투입부](docs/scene-v0-pickup-view.png) · [배치부](docs/scene-v0-packing-view.png) |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 모터·센서를 반영한 MuJoCo 모델 갱신 | `models/` | [장면 v0](scenes/v0.xml)의 내장 액추에이터와 관찰용 카메라 구성 사용 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [관찰용 고정 카메라](docs/scene.md#관찰용-고정-카메라) |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 산출물 목록 갱신 | `docs/register.md` | [7일차 산출물 목록](docs/register.md#7일차-산출물) |
 
 ## 프로젝트 TODO
 - [TODO](unofficial-doc/TODO.md)

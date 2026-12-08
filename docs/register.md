@@ -33,3 +33,14 @@
 | MuJoCo 모델 | [scenes/v0.xml](../scenes/v0.xml) · [로봇 모델 준비 스크립트](../scripts/prepare_v0_robot.py) | v0 채택. 스크립트로 `scenes/_mycobot/robot.xml`과 메시 파일을 생성한다. |
 | 도달 확인 그림 | [평면 PNG](scene-v0-top-goal-ranges.png) · [측면 PNG](scene-v0-side-goal-heights.png) | 작성. XY 후보 범위와 기준점, 기준 배치의 수직 이동을 표시했다. |
 | D07 장면 구성표 | [scene.md](scene.md#6일차-기구-설계-확인) | 작성 v0.2. 사용 모델과 기준 배치의 기하 검사 결과를 연결했다. |
+
+## 7일차 산출물
+
+| 산출물 | 저장소 경로 | 상태 |
+| --- | --- | --- |
+| 구동·전기 설계서 | [drive.md](drive.md) | 작성. 대표 자세의 정적 토크, J2 검산, 본체·그리퍼 및 전원 구성을 기록했다. |
+| 센서 설계서 | [sensors.md](sensors.md) | 작성. v0의 제어·시험 관측, 관찰용 카메라 사양, 실물 적용안을 기록했다. |
+| 부품 목록(BOM) | [bom.md](bom.md) | 작성. 부품 사양·수량과 MuJoCo 모델의 대응을 기록했다. |
+| 확인 그림 | [정적 토크 그래프](v0-static-torque.png) · [투입부 카메라](scene-v0-pickup-view.png) · [배치부 카메라](scene-v0-packing-view.png) | 작성. 두 카메라를 각각 선택해 1000 × 750 px로 렌더링했고, 기존 캡처와 픽셀 단위로 일치했다. |
+| D07 장면 구성표 | [scene.md](scene.md#관찰용-고정-카메라) | 작성 v0.2. 두 카메라의 위치·방향·화각과 확인 그림을 연결했다. |
+| MuJoCo 모델 | [scenes/v0.xml](../scenes/v0.xml) | MuJoCo 4.1.0에서 장면 로드와 대기 1초 안정성 검사를 통과했다. 카메라 `pickup_view`, `packing_view`를 확인했다. |
