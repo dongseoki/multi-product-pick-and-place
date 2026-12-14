@@ -33,7 +33,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 
 ## 강의 공식 산출물
 
-1~8일차 강의 PDF에서 지정한 제출 파일과 저장소 경로를 정리했다. 산출물의 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
+1~9일차 강의 PDF에서 지정한 제출 파일과 저장소 경로를 정리했다. 산출물의 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
 
 | 강의 PDF | 산출물 | PDF에서 요구한 파일명 | 저장소 바로가기 |
 | --- | --- | --- | --- |
@@ -65,6 +65,12 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 산출물 목록 갱신 | `docs/register.md` | [7일차 산출물 목록](docs/register.md#7일차-산출물) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 동작 설계서 | `docs/behavior.md` | [동작 설계서](docs/behavior.md) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 위험성 평가서 (D08 안전 개념 갱신) | `docs/risk.md` | [위험성 평가서](docs/risk.md) |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 시스템·소프트웨어 구조서 (D06 갱신, 데이터 흐름과 모듈별 함수·입출력·단위·근거 문서) | `docs/software.md` | 미작성 |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 시험 목록 v2 (D04 갱신, 단위·전이·통합·시스템·조건 시험과 요구사항 연결) | `docs/tests.md` | 미작성 |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 상세 WBS와 개발 기준 (D05 갱신, 작업별 담당·일차·산출물과 기준 문서 버전·변경 절차) | `docs/wbs.md` | 미작성 |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 산출물 목록 갱신 | `docs/register.md` | [산출물 목록](docs/register.md) |
+
+9일차 제출 문서 4개는 다음 날 제출한다(9일차 PDF 6·23쪽).
 
 ## 프로젝트 TODO
 - [TODO](unofficial-doc/TODO.md)
