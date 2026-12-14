@@ -33,7 +33,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 
 ## 강의 공식 산출물
 
-1~8일차 강의 PDF에서 지정한 제출 파일과 저장소 경로를 정리했다. 작성 예정인 산출물은 제출 예정 경로로 연결한다. 기존 산출물의 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
+1~8일차 강의 PDF에서 지정한 제출 파일과 저장소 경로를 정리했다. 산출물의 작성 상태와 버전은 [산출물 목록](docs/register.md)에서 확인할 수 있다.
 
 | 강의 PDF | 산출물 | PDF에서 요구한 파일명 | 저장소 바로가기 |
 | --- | --- | --- | --- |
@@ -63,8 +63,8 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 모터·센서를 반영한 MuJoCo 모델 갱신 | `models/` | [장면 v0](scenes/v0.xml)의 내장 액추에이터와 관찰용 카메라 구성 사용 |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [관찰용 고정 카메라](docs/scene.md#관찰용-고정-카메라) |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 산출물 목록 갱신 | `docs/register.md` | [7일차 산출물 목록](docs/register.md#7일차-산출물) |
-| 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 동작 설계서 | `docs/behavior.md` | [동작 설계서](docs/behavior.md) (작성 예정) |
-| 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 위험성 평가서 (D08 안전 개념 갱신) | `docs/risk.md` | [위험성 평가서](docs/risk.md) (작성 예정) |
+| 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 동작 설계서 | `docs/behavior.md` | [동작 설계서](docs/behavior.md) |
+| 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 위험성 평가서 (D08 안전 개념 갱신) | `docs/risk.md` | [위험성 평가서](docs/risk.md) |
 
 ## 프로젝트 TODO
 - [TODO](unofficial-doc/TODO.md)
