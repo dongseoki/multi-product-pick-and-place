@@ -52,6 +52,10 @@ MuJoCo 4.1.0의 v0 기준 배치에서 Adaptive Gripper로 100 g 병을 쥔 채 
 | 연결 | 제어 PC → USB Type-C 데이터 케이블 → 본체 베이스 → 말단 Atom 서보 포트 → Adaptive Gripper. 그리퍼는 시리얼로 제어한다. |
 | 비상 정지 | 미니 프로젝트는 D08에 따라 금지 상황 발생 시 해당 MuJoCo 회차를 중단한다. 실물 비상 정지 구성은 미확정이다. |
 
+* 전원 입력 전압과 전류크기 : 12V, 5A
+
 [M5 전기 인터페이스](https://docs.elephantrobotics.com/docs/mycobot_280_m5_en/1-ProductInformation/2.ProductParameter/2-ProductParameters.html) · [그리퍼 연결 안내](https://docs.elephantrobotics.com/docs/mycobot_280_m5_en/3-FunctionsAndApplications/6.developmentGuide/python/6_gripper.html) · [D08 안전 개념](architecture.md#d08-안전-개념)
+
+
 
 ## 남은 위험
