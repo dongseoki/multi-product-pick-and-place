@@ -65,7 +65,6 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 산출물 목록 갱신 | `docs/register.md` | [7일차 산출물 목록](docs/register.md#7일차-산출물) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 동작 설계서 | `docs/behavior.md` | [동작 설계서](docs/behavior.md) (작성 예정) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 위험성 평가서 (D08 안전 개념 갱신) | `docs/risk.md` | [위험성 평가서](docs/risk.md) (작성 예정) |
-| 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | D05 프로젝트 위험 목록 갱신 | `docs/plan.md` | [계획·WBS·위험 목록](docs/plan.md) (작성 예정) |
 
 ## 프로젝트 TODO
 - [TODO](unofficial-doc/TODO.md)
