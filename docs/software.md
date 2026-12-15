@@ -22,7 +22,7 @@ flowchart TD
         B --> C
         B --> D
         C --> G
-        D --> E
+        B -->|팔·그리퍼 액션| E
     end
 
     subgraph SIM[Simulation]
@@ -59,20 +59,18 @@ flowchart TD
 
 ### `ros2_control` 연동 구조도
 
-목표 구조의 제어 계층을 확대한 그림이다. 팔과 집게의 액션 목표는 **동작 실행기**가 전송한다. 계획기는 관절 궤적과 파지 목표를 계산해 동작 실행기에 전달한다.
+Task Manager는 Motion Planner에서 팔의 관절 궤적을 받아 팔·그리퍼 제어기의 ROS 2 액션을 직접 호출한다. 목표 수락·거절, 실행 결과와 취소 응답은 비동기로 받아 FSM에서 처리한다. v0의 열기·닫기는 Task Manager가 미리 정한 목표를 사용한다. 병 자세나 형상에 따라 파지 자세나 개구량을 계산할 필요가 생기면 그리퍼 계획의 역할을 정한다.
 
 ```mermaid
 flowchart TD
     subgraph APP[Application Layer]
         A[Episode Manager]
         B[Task Manager - FSM / BT]
-        X[동작 실행기]
         A --> B
     end
 
     subgraph PLAN[Planning Layer]
         C[Motion Planner - MoveIt 2]
-        D[Grasp Planner]
     end
 
     subgraph RC[ros2_control - 공통 제어 계층]
@@ -103,13 +101,9 @@ flowchart TD
         N <--> O
     end
 
-    B --> C
-    B --> D
-    B -->|실행할 동작| X
-    C -->|계획된 관절 궤적| X
-    D -->|계획된 파지 목표| X
-    X -->|FollowJointTrajectory| F
-    X -->|GripperCommand| G
+    B <-->|계획 요청·관절 궤적| C
+    B <-->|FollowJointTrajectory 목표·취소·결과| F
+    B <-->|그리퍼 액션 목표·취소·결과| G
     H -->|시뮬레이션 플러그인 로드·관리| J
     H -->|실물 플러그인 로드·관리| M
 
@@ -123,23 +117,52 @@ flowchart TD
 
 
 ### MuJoCo 한 회차 실행 흐름
-![무조코_한회차_실행흐름_target-software-architecture](무조코_한회차_실행흐름_target-software-architecture.png)
+```mermaid
+sequenceDiagram
+    participant E as Episode Manager
+    participant S as Sim Environment Manager
+    participant T as Task Manager
+    participant P as Motion Planner
+    participant R as ros2_control
 
+    E->>S: 환경 초기화·물체 배치·준비 확인
+    E->>T: 회차 시작
+    loop 각 동작 단계
+        opt 팔 이동 계획 필요
+            T->>P: 궤적 계획 요청
+            P-->>T: 관절 궤적 반환
+        end
+        T->>R: 팔 또는 그리퍼 액션 목표
+        break 중단 사유 감지
+            T->>R: 진행 중인 액션 취소 요청
+            Note over S,R: ROS 콜백과 취소 처리 중 물리 스텝 진행 가능
+            R-->>T: 액션 종료 확인
+            T-->>E: 중단 결과
+            E->>S: 물리 진행 정지·확인
+            E->>E: 중단 기록 저장
+        end
+        R-->>T: 액션 결과
+    end
+    T-->>E: 정상 회차 결과
+    E->>E: 정상 회차 기록 저장
+```
+
+중단 처리는 정상 상태 전이보다 우선하며 액션 실행 도중에도 시작할 수 있다. Task Manager는 동작 완료에 필요한 실제 관측과 액션 결과를 함께 확인한다. 환경 초기화와 관측의 세부 인터페이스는 시스템 구조를 따른다. [회차 인터페이스](architecture.md#인터페이스-요약) · [D08 정지 절차](architecture.md#정지-후-다음-회차)
 
 | 컴포넌트명 | 책임 | 파일 매핑 |
 | --- | --- | --- |
 | 런처 | 전체 프로그램 실행 | multi_pick_and_place_launcher.py |
 | Episode Manager | 회차 운영, environment 제어, Task Manager시작, 회차중지 감시 툴 시작, 회차 집계 | episode_manager.py |
-| Episode Stop Monitor | 회차 중단 사유에 해당하는 지 감시, 감시결과에 따라 Task Manager에게 실패 신호 전달 | episode_manager.py |
-| Task Manager | 작업 관리자. FSM. 판단 역할.  1.각상태를 관리한다. 2. perception 모듈로 부터 얻은 정보를 통해 상태를 스스로 전이한다. 3. 현재 상태에서 해야할 작업을 하위 컴포넌트에 지시를 내린다. | task_manager.py |
-| Motion Planner | 로봇팔 움직임 계획자. moveit 같은 라이브러리 등을 활용하여 상위 요청사항을 수행하기위한 계획을 세우고, ros2_control을 통해 하드웨어 제어. | motion_planner.py |
-| Gripper Controller | 그리퍼 제어자. 상위 집게 관련 요청 사항을 ros2_control 또는 기타 제어 방법을 통해 그리퍼를 제어. | motion_planner.py |
+| Episode Stop Monitor | 회차 중단 사유에 해당하는 지 감시, 감시결과에 따라 Task Manager에게 실패 신호 전달 | episode_stop_monitor.py |
+| Task Manager | FSM을 관리한다. 계획을 요청하고 팔·그리퍼 액션의 목표 전송, 결과 처리, 취소를 맡는다. 액션 결과와 관측을 바탕으로 상태를 전이한다. | task_manager.py |
+| Motion Planner | 목표 자세에 대한 팔의 관절 궤적을 계산해 Task Manager에 반환한다. | motion_planner.py |
+| Gripper Controller | Task Manager의 그리퍼 목표를 받아 관절을 제어하고 액션 결과를 반환한다. | ros2_control 제어기 설정 |
 | Environment Interface | 환경 인터페이스. | environment_interface.py |
 | Camera Interface | 카메라 인터페이스. | (생략) |
 | ros2_control | ros2 하위 프레임워크 | (ros2 제공, 구현 X) |
 | Simulation Environment Manager | 시뮬레이션 환경 관리자. 초기화, 물체 배치, 환경 준비 확인, 무조코 제어의 기능 제공 | (생략) |
 | Virtual Camera | 가상 카메라. Camera Interface 구현체. | (생략) |
-| MuJoCo Hardware Plugin | 무조코 하드웨어 플러그인 | (ros2에서 mujoco_ros2_control_plugins 을 제공. 구현X) |
+| MuJoCo Hardware Plugin | MuJoCo와 ros2_control 사이에서 관절 상태를 읽고 제어 명령을 적용한다. | 기존 `mujoco_ros2_control/MujocoSystemInterface` 설정 |
 | MuJoCo | 무조코. 시뮬레이션툴. | (ros2에서 mujoco_ros2_control에서  MuJoCo 기본 Viewer을 제공. 구현X) | 
 | Real Environment Manager | 실제 물리 환경 관리자. 어떤 기능 제공해야할지 미정. | (생략) |
 | Camera Driver | Camera Interface의 메서드들을 물리 카메라를 이용하여 구현한 구현체. | (생략) |

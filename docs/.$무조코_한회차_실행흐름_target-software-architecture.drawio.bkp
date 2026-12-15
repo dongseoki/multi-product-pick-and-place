@@ -1,6 +1,6 @@
 <mxfile host="Electron">
   <diagram id="target-software-architecture" name="목표 소프트웨어 아키텍처">
-    <mxGraphModel dx="1704" dy="1013" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1140" pageHeight="720" math="0" shadow="0">
+    <mxGraphModel dx="1488" dy="885" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1140" pageHeight="720" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -13,17 +13,14 @@
         <mxCell id="A" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Episode Manager&lt;div&gt;(episode_manager.py)&lt;/div&gt;" vertex="1">
           <mxGeometry height="44" width="221" x="19" y="110" as="geometry" />
         </mxCell>
-        <mxCell id="_xwnTcSgDPiZgClEb6KB-6" edge="1" parent="COMMON" source="B" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="_xwnTcSgDPiZgClEb6KB-3">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
         <mxCell id="_xwnTcSgDPiZgClEb6KB-18" edge="1" parent="COMMON" source="B" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="_xwnTcSgDPiZgClEb6KB-3">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="B" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Task Manager&lt;div&gt;(FSM 역할, task_manager.py)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="44" width="231" x="70" y="203" as="geometry" />
+          <mxGeometry height="44" width="231" x="168" y="203" as="geometry" />
         </mxCell>
         <mxCell id="C" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Perception" vertex="1">
-          <mxGeometry height="44" width="148" x="20" y="280" as="geometry" />
+          <mxGeometry height="44" width="148" x="19" y="290" as="geometry" />
         </mxCell>
         <mxCell id="D" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Motion Planner" vertex="1">
           <mxGeometry height="44" width="150" x="208" y="319" as="geometry" />

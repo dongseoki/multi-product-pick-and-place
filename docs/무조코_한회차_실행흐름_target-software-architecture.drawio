@@ -1,6 +1,6 @@
 <mxfile host="Electron">
   <diagram id="target-software-architecture" name="목표 소프트웨어 아키텍처">
-    <mxGraphModel dx="1704" dy="1013" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1140" pageHeight="720" math="0" shadow="0">
+    <mxGraphModel dx="1488" dy="885" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1140" pageHeight="720" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -13,17 +13,17 @@
         <mxCell id="A" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Episode Manager&lt;div&gt;(episode_manager.py)&lt;/div&gt;" vertex="1">
           <mxGeometry height="44" width="221" x="19" y="110" as="geometry" />
         </mxCell>
-        <mxCell id="_xwnTcSgDPiZgClEb6KB-6" edge="1" parent="COMMON" source="B" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="_xwnTcSgDPiZgClEb6KB-3">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="_xwnTcSgDPiZgClEb6KB-18" edge="1" parent="COMMON" source="B" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="_xwnTcSgDPiZgClEb6KB-3">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="S4xHNws1hhQmXDorPi7u-1" edge="1" parent="COMMON" source="B" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.75;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;">
+          <mxGeometry relative="1" x="-0.137" as="geometry">
+            <mxPoint x="320" y="247" as="sourcePoint" />
+            <mxPoint x="432.5" y="604" as="targetPoint" />
+          </mxGeometry>
         </mxCell>
         <mxCell id="B" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Task Manager&lt;div&gt;(FSM 역할, task_manager.py)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="44" width="231" x="70" y="203" as="geometry" />
+          <mxGeometry height="44" width="231" x="168" y="203" as="geometry" />
         </mxCell>
         <mxCell id="C" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Perception" vertex="1">
-          <mxGeometry height="44" width="148" x="20" y="280" as="geometry" />
+          <mxGeometry height="44" width="148" x="19" y="290" as="geometry" />
         </mxCell>
         <mxCell id="D" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Motion Planner" vertex="1">
           <mxGeometry height="44" width="150" x="208" y="319" as="geometry" />
@@ -64,25 +64,11 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="edge-D-E" edge="1" parent="COMMON" source="D" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#43516a;strokeWidth=1.5;jumpStyle=arc;jumpSize=6;exitX=0.94;exitY=1;entryX=0.87;entryY=0;" target="E">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="371" y="424" />
-              <mxPoint x="292" y="424" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
         <mxCell id="_xwnTcSgDPiZgClEb6KB-2" edge="1" parent="COMMON" source="_xwnTcSgDPiZgClEb6KB-1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="A">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="_xwnTcSgDPiZgClEb6KB-1" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="&lt;div&gt;Launcher&lt;/div&gt;(multi_pick_and_place_launcher.py)" vertex="1">
           <mxGeometry height="36" width="231" x="142.5" y="44" as="geometry" />
-        </mxCell>
-        <mxCell id="_xwnTcSgDPiZgClEb6KB-3" parent="COMMON" style="rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#548235;fontColor=#18391a;fontSize=13;spacing=4;" value="Gripper Controller" vertex="1">
-          <mxGeometry height="44" width="150" x="510" y="270" as="geometry" />
-        </mxCell>
-        <mxCell id="_xwnTcSgDPiZgClEb6KB-7" edge="1" parent="COMMON" source="_xwnTcSgDPiZgClEb6KB-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.788;entryY=-0.023;entryDx=0;entryDy=0;entryPerimeter=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="E">
-          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="_xwnTcSgDPiZgClEb6KB-9" edge="1" parent="COMMON" source="_xwnTcSgDPiZgClEb6KB-8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.25;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="C">
           <mxGeometry relative="1" as="geometry" />
