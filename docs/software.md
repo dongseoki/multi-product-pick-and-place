@@ -117,6 +117,8 @@ flowchart TD
 
 
 ### MuJoCo 한 회차 실행 흐름
+![무조코_한회차_실행흐름_target-software-architecture](무조코_한회차_실행흐름_target-software-architecture.png)
+
 ```mermaid
 sequenceDiagram
     participant E as Episode Manager
