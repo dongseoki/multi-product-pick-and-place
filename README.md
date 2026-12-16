@@ -54,7 +54,7 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 6일차 기구설계.pdf | 기구 설계서 | `docs/mechanism.md` | [`docs/mechanism.md`](docs/mechanism.md) |
 | 팀프로젝트 6일차 기구설계.pdf | MuJoCo 모델 파일 | `models/*.xml` (로봇 A 예시 `models/arm_A_v1.xml`, `models/arm_A_v2.xml`) | 프로젝트 로봇 모델 `scenes/_mycobot/robot.xml` ([Quick Start](#quick-start)에서 생성) · 실행 장면 [`scenes/v0.xml`](scenes/v0.xml) |
 | 팀프로젝트 6일차 기구설계.pdf | 도달 여부 확인 그림 | PNG 형식, 파일명 미지정 | [평면 확인 그림](docs/scene-v0-top-goal-ranges.png) · [측면 확인 그림](docs/scene-v0-side-goal-heights.png) |
-| 팀프로젝트 6일차 기구설계.pdf | D07 장면 구성표 갱신 | `docs/scene.md` |  |
+| 팀프로젝트 6일차 기구설계.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [v0 기준 배치](docs/scene.md#v0-기준-배치) |
 | 팀프로젝트 6일차 기구설계.pdf | 산출물 목록 갱신 (4쪽 작업 항목) | `docs/register.md` | [6일차 산출물 목록](docs/register.md#6일차-산출물) |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 구동·전기 설계서 | `docs/drive.md` | [구동·전기 설계서](docs/drive.md) |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 센서 설계서 | `docs/sensors.md` | [센서 설계서](docs/sensors.md) |
@@ -65,10 +65,10 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 산출물 목록 갱신 | `docs/register.md` | [7일차 산출물 목록](docs/register.md#7일차-산출물) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 동작 설계서 | `docs/behavior.md` | [동작 설계서](docs/behavior.md) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 위험성 평가서 (D08 안전 개념 갱신) | `docs/risk.md` | [위험성 평가서](docs/risk.md) |
-| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 시스템·소프트웨어 구조서 (D06 갱신, 데이터 흐름과 모듈별 함수·입출력·단위·근거 문서) | `docs/software.md` | 미작성 |
-| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 시험 목록 v2 (D04 갱신, 단위·전이·통합·시스템·조건 시험과 요구사항 연결) | `docs/tests.md` | 미작성 |
-| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 상세 WBS와 개발 기준 (D05 갱신, 작업별 담당·일차·산출물과 기준 문서 버전·변경 절차) | `docs/wbs.md` | 미작성 |
-| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 산출물 목록 갱신 | `docs/register.md` | [산출물 목록](docs/register.md) |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 시스템·소프트웨어 구조서 (D06 갱신, 데이터 흐름과 모듈별 함수·입출력·단위·근거 문서) | `docs/software.md` | [시스템·소프트웨어 구조서](docs/software.md) |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 시험 목록 v2 (D04 갱신, 단위·전이·통합·시스템·조건 시험과 요구사항 연결) | `docs/tests.md` | [시험 목록](docs/tests.md) |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 상세 WBS와 개발 기준 (D05 갱신, 작업별 담당·일차·산출물과 기준 문서 버전·변경 절차) | `docs/wbs.md` | [상세 WBS와 개발 기준](docs/wbs.md) |
+| 팀프로젝트 9일차 구조 설계와 개발 기준.pdf | 산출물 목록 갱신 | `docs/register.md` | [9일차 산출물 목록](docs/register.md#9일차-산출물) |
 
 9일차 제출 문서 4개는 다음 날 제출한다(9일차 PDF 6·23쪽).
 
@@ -81,9 +81,10 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 
 - [3일차 문서작성 체크리스트](docs/3일차%20문서작성%20체크리스트.md)
 - [4일차 장면과 시스템 구조 체크리스트](docs/4일차%20장면과%20시스템%20구조%20체크리스트.md)
+- [9일차 작업 계획](docs/9일차_작업_계획.md)
 - [병목 파지 모델 검토 및 시험 기록](docs/scene-model-notes.md)
 - [RViz2에서 myCobot URDF 확인하기](docs/urdf-visualization.md)
-- [MuJoCo 미니 프로젝트 발표 자료](docs/mujoco-presentation.pptx) · [미리보기용 자료](docs/mujoco-presentation-preview.pptx)
+- [MuJoCo 미니 프로젝트 발표 자료](old/mujoco-presentation.pptx) · [미리보기용 자료](old/mujoco-presentation-preview.pptx)
 
 ## 설계 결정 기록 (ADR)
 

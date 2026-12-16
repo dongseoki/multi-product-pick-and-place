@@ -5,8 +5,8 @@
 | D01 | [문제 정의서](problem.md) | Problem Statement | 01 Discovery | 이동석(PM) | 이동석(자체 검토) | 작성 | v2 | — |
 | D02 | [팀 차터](charter_v2.md) | Project Charter | 01 Discovery | 이동석(PM) | 이동석(자체 검토) | 작성 | v0.1 | — |
 | D03 | [요구사항 명세](requirements.md) | PRD / SRS | 02 Requirements | 이동석(PM) | 이동석(QA·운영) | 작성 | v0.1 | R-01~R-06 |
-| D04 | 테스트 시나리오·요구사항 추적표 | Traceability Matrix | 02 Requirements | 이동석(QA·운영) | 이동석(PM) | 미작성 | — | — |
-| D05 | 계획·WBS·위험 목록 | Project Plan / Risk Register | 02 Requirements | 이동석(PM) | 이동석(자체 검토) | 미작성 | — | — |
+| D04 | [시험 목록](tests.md) | Traceability Matrix | 02 Requirements | 이동석(QA·운영) | 이동석(PM) | 작성 | v0.1 | R-01~R-06 |
+| D05 | [상세 WBS와 개발 기준](wbs.md) | Project Plan / Risk Register | 02 Requirements | 이동석(PM) | 이동석(자체 검토) | 초안 | v0.1 | — |
 | D06 | [시스템 구조](architecture.md) | System Architecture / ICD | 03 Design | 이동석(시뮬레이션) | 이동석(개발) | 작성 | v0.1 | R-01~R-06 |
 | D07 | [장면 구성표](scene.md) | BOM 대응 | 03 Design | 이동석(시뮬레이션) | 이동석(PM) | 작성 | v0.2 | R-01~R-04, R-06 |
 | D08 | [안전 개념](architecture.md#d08-안전-개념) | Safety Concept | 03 Design | 이동석(시뮬레이션) | 이동석(QA·운영) | 작성 | v0.1 | R-01, R-02, R-04, R-06 |
@@ -59,3 +59,11 @@
 | --- | --- | --- |
 | 동작 설계서 | [behavior.md](behavior.md) | 초안 v0.2. 병목 근처 접근과 병목 접근을 구분하고 상태별 시간 제한과 전이·중단 조건을 갱신했다. |
 | 위험성 평가서 (D08 안전 개념 갱신) | [risk.md](risk.md) | 초안 v0.1. 시뮬레이션 위험과 설계 대책을 기록했다. 발생 가능성과 제한시간은 예비 시험에서 확인한다. |
+
+## 9일차 산출물
+
+| 산출물 | 저장소 경로 | 상태 |
+| --- | --- | --- |
+| D06 시스템·소프트웨어 구조서 | [software.md](software.md) | 아키텍처와 회차 실행 흐름을 정리했다. 파일 매핑과 의사 코드는 초안이다. |
+| D04 시험 목록 | [tests.md](tests.md) | 작성 v0.1. 정상 회차와 워치독 시스템 시험을 정의했다. 단위·전이·통합·조건 시험은 해당 개발 단계에서 구체화한다. |
+| D05 상세 WBS와 개발 기준 | [wbs.md](wbs.md) | 초안 v0.1. 작업별 담당·일정·산출물·완료 기준과 개발 기준 변경 절차를 기록했다. |
