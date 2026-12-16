@@ -3,7 +3,7 @@
 from argparse import ArgumentParser
 from collections.abc import Callable
 from itertools import product
-from math import pi, sin
+from math import pi
 from pathlib import Path
 
 import mujoco
@@ -52,43 +52,22 @@ def check_layout(
     on_pose: Callable[[str, mujoco.MjModel, mujoco.MjData, list[int]], None] | None = None,
     *,
     candidate: tuple[np.ndarray, np.ndarray] | None = None,
-    pickup_yaw: float = PICKUP_YAW,
-    placement_yaw: float | None = None,
-    inward_offset: float = 0.0,
-    lift_height: float = 0.060,
 ) -> None:
     """장면 XML을 불러와 경로의 도달 여부와 허용 접촉 조건을 검사한다.
 
     표본 자세를 구할 수 없거나 관절 한계 위반 또는 금지 접촉이 발견되면
     PathCheckError를 발생시킨다. on_pose가 주어지면 검사 직후 각 표본의 상태를 전달한다.
-    요 각도는 라디안이다. inward_offset은 이송 중간에서 베이스 쪽으로 당기는 거리,
-    lift_height는 투입 위치부터 들어 올리는 높이이며 두 값의 단위는 m다.
     """
     # 대기 자세를 기준으로 병과 배치 지점 사이의 수평 회전각을 구한다.
     model = mujoco.MjModel.from_xml_path(str(xml))
     data = standby_data(model)
     if candidate is not None:
         model, data = shifted_layout(xml, data, *candidate)
-    check_path(model, data, on_pose, candidate is not None, pickup_yaw, placement_yaw, inward_offset, lift_height)
-
-
-def check_path(
-    model: mujoco.MjModel,
-    data: mujoco.MjData,
-    on_pose: Callable[[str, mujoco.MjModel, mujoco.MjData, list[int]], None] | None,
-    vertical_descent: bool,
-    pickup_yaw: float,
-    placement_yaw: float | None,
-    inward_offset: float,
-    lift_height: float,
-) -> None:
-    """검사할 배치가 반영된 초기 상태에서 경로를 검사한다."""
     pickup = data.body(BOTTLE).xpos.copy()
     placement = data.site("target_cell_center").xpos.copy()
     standby, raised, raised_place, turn = bottle_bottom_waypoints(pickup, placement)
-    if vertical_descent:
+    if candidate is not None:
         raised_place[:2] = placement[:2]
-    raised[2] = raised_place[2] = pickup[2] + lift_height
 
     # 팔 구동 관절과 그리퍼 연동 관절을 구분해 각 관절의 위치를 계산할 준비를 한다.
     drive = model.joint(DRIVE).id
@@ -113,7 +92,7 @@ def check_path(
     jr = np.zeros_like(jp)
     damping = 0.002 * np.eye(len(arm))
     q = np.array(START)
-    place_yaw = pickup_yaw + turn if placement_yaw is None else placement_yaw
+    place_yaw = PICKUP_YAW + turn
 
     def solve(phase: str, bottom: np.ndarray, yaw: float) -> None:
         """병 바닥의 목표점과 요 각도에서 그리퍼 목표 자세를 구하고 팔 관절값 q를 갱신한다."""
@@ -199,28 +178,26 @@ def check_path(
         print(f"{name} q [rad]: {vector(round(float(value), 8) for value in q)}")
 
     # 병에 접근하고 그리퍼를 닫은 뒤 병을 수직으로 들어 올리는 구간을 검사한다.
-    verify("standby", standby, pickup_yaw, OPEN, pickup)
+    verify("standby", standby, PICKUP_YAW, OPEN, pickup)
     print_pose("Standby")
-    linear("pickup approach", standby, pickup, pickup_yaw, OPEN, False, pickup)
+    linear("pickup approach", standby, pickup, PICKUP_YAW, OPEN, False, pickup)
     print_pose("Pickup")
     for grip in np.linspace(OPEN, CLOSED, 66):
-        verify("close", pickup, pickup_yaw, grip, pickup)
+        verify("close", pickup, PICKUP_YAW, grip, pickup)
     print("PASS close: 66 poses")
-    linear("lift", pickup, raised, pickup_yaw, CLOSED, True, None)
+    linear("lift", pickup, raised, PICKUP_YAW, CLOSED, True, None)
 
     # 높이를 유지하면서 회전하고, 반경 차이가 있으면 빈 칸 위까지 반경도 보간한다.
     start_radius = np.linalg.norm(raised[:2])
     end_radius = np.linalg.norm(raised_place[:2])
     radial_change = end_radius - start_radius
-    length_bound = max(start_radius, end_radius) * abs(turn) + abs(radial_change) + pi * inward_offset
+    length_bound = max(start_radius, end_radius) * abs(turn) + abs(radial_change)
     intervals = max(320, int(np.ceil(length_bound / 0.001)))
     for fraction in np.linspace(0, 1, intervals + 1):
         theta = fraction * turn
         point = yaw_matrix(theta) @ raised
-        radius = start_radius + fraction * radial_change - inward_offset * sin(pi * fraction)
-        point[:2] *= radius / start_radius
-        yaw = pickup_yaw + fraction * (place_yaw - pickup_yaw)
-        verify("transfer", point, yaw, CLOSED, point)
+        point[:2] *= 1 + fraction * radial_change / start_radius
+        verify("transfer", point, PICKUP_YAW + theta, CLOSED, point)
     print(f"PASS transfer: {intervals + 1} poses")
     # 배치 위치까지 내리고, 병을 내려놓은 상태에서 그리퍼를 열어 후퇴한다.
     linear("placement descent", raised_place, placement, place_yaw, CLOSED, True, None)
