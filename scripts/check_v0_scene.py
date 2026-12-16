@@ -21,6 +21,8 @@ MAX_DRIFT = 0.001
 MAX_TILT_DEG = 1.0
 IDLE_SECONDS = 1.0
 HAND_OFFSET = np.array([-0.00062, 0.054, -0.1385])  # 그리퍼 원점에서 병 바닥까지의 로컬 오프셋
+# v0 모델에서 팔을 최대로 펼쳤을 때 g_base 원점에서 양쪽 손끝의 중점까지의 거리 [m].
+WORKSPACE_RADIUS = 0.518
 GOAL_NAMES = ("goal_approach", "goal_grasp", "goal_lift", "goal_above_cell",
               "goal_place", "goal_retreat", "goal_return")
 
@@ -73,7 +75,7 @@ def placement_xy_bounds(model: mujoco.MjModel, data: mujoco.MjData) -> tuple[np.
     return pickup_bounds, cell_bounds
 
 
-def load_scene_with_goals(path: Path) -> tuple[mujoco.MjModel, dict[str, np.ndarray]]:
+def build_scene_with_goals(path: Path) -> tuple[mujoco.MjSpec, dict[str, np.ndarray]]:
     """Add fixed visual sites at the gripper contact-center goals for v0."""
     spec = mujoco.MjSpec.from_file(str(path))
     model = spec.compile()
@@ -119,7 +121,7 @@ def load_scene_with_goals(path: Path) -> tuple[mujoco.MjModel, dict[str, np.ndar
             color = (0.05, 0.72, 1, 0.28) if name in GOAL_NAMES[:3] else (0.76, 0.30, 1, 0.28)
             spec.worldbody.add_site(name=f"{name}_range", type=mujoco.mjtGeom.mjGEOM_BOX,
                                     pos=(x, y, point[2]), size=(half_x, half_y, 0.0004), rgba=color)
-    return spec.compile(), goal_bounds
+    return spec, goal_bounds
 
 
 def require(condition, message: str) -> None:
@@ -405,11 +407,12 @@ def main() -> None:
     view = parser.add_mutually_exclusive_group()
     view.add_argument("--top-down", action="store_true", help="render the screenshot from directly above")
     view.add_argument("--overview", action="store_true", help="include the entire workbench and observer")
-    parser.add_argument("--viewer", action="store_true", help="open the verified scene in the MuJoCo viewer")
+    parser.add_argument("--viewer", action="store_true", help="open the scene with a translucent workspace sphere")
     args = parser.parse_args()
     if not (SCENE.parent / "_mycobot" / "robot.xml").is_file():
         parser.error("Missing robot assets. Run scripts/prepare_v0_robot.py as described in docs/scene.md.")
-    model, goal_bounds = load_scene_with_goals(SCENE)
+    spec, goal_bounds = build_scene_with_goals(SCENE)
+    model = spec.compile()
     data = check_scene(model)
     if args.screenshot:
         screenshot(model, data, args.screenshot, top_down=args.top_down, overview=args.overview)
@@ -430,6 +433,18 @@ def main() -> None:
     if args.viewer:
         from mujoco import viewer
 
+        # Sites are visual markers and do not participate in contacts.
+        spec.body("g_base").add_site(
+            name="workspace_sphere",
+            type=mujoco.mjtGeom.mjGEOM_SPHERE,
+            pos=(0, 0, 0),
+            size=(WORKSPACE_RADIUS, 0, 0),
+            rgba=(0.15, 0.80, 1.0, 0.12),
+        )
+        model = spec.compile()
+        data = mujoco.MjData(model)
+        mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
+        mujoco.mj_forward(model, data)
         print("Opening MuJoCo viewer at the standby keyframe.", flush=True)
         viewer.launch(model, data)
 
