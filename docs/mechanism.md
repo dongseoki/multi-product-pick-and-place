@@ -6,7 +6,7 @@
 
 ### 로봇팔과 그리퍼
 
-myCobot 280 M5Stack은 J1~J6 회전 관절로 구성된 6자유도 로봇팔이다. 제조사 표기 작업 반경은 280 mm, 가반하중은 250 g, 반복 위치 정밀도는 ±0.5 mm다. 프로젝트에서는 병목 접근(F-03), 들어 올리기·이송(F-05), 수직 배치(F-06), 후퇴·복귀(F-09)에 이 관절들을 사용한다. [제조사 M5 제품 사양서](https://docs.elephantrobotics.com/docs/mycobot_280_m5_en/1-ProductInformation/2.ProductParameter/2-ProductParameters.html) · [기능 분해서](functions.md)
+myCobot 280 M5Stack은 J1~J6 회전 관절로 구성된 6자유도 로봇팔이다. 제조사 표기 작업 반경은 280 mm, 가반하중은 250 g, 반복 위치 정밀도는 ±0.5 mm다. 프로젝트에서는 병목 근처 접근(F-03), 병목 접근(F-20), 들어 올리기·이송(F-05), 수직 배치(F-06), 후퇴·복귀(F-09)에 이 관절들을 사용한다. [제조사 M5 제품 사양서](https://docs.elephantrobotics.com/docs/mycobot_280_m5_en/1-ProductInformation/2.ProductParameter/2-ProductParameters.html) · [기능 분해서](functions.md)
 
 Adaptive Gripper는 두 손가락으로 병목을 잡고(F-04), 칸 바닥의 지지를 확인한 뒤 연다(F-08). 제조사 표기 파지 범위는 20~45 mm, 그리퍼 질량은 110 g이다. MuJoCo에서는 `gripper_controller`를 구동하고 나머지 다섯 관절을 연동한다. [제조사 그리퍼 사양서](https://docs.elephantrobotics.com/docs/mycobot_280_m5_en/4-SupportAndService/Accessories/AdaptiveGripper.html) · [URDF 그리퍼 연동 정의](https://github.com/elephantrobotics/mycobot_ros2/blob/25bec49559ba119395f4d335d3da230bdad494d8/mycobot_description/urdf/mycobot_280_m5/mycobot_280_m5_adaptive_gripper.urdf#L319-L370)
 
@@ -56,8 +56,8 @@ XYZ는 부모 링크 좌표계에서 자식 링크 원점까지의 오프셋이�
 
 | 목표 | 기능 | 월드 XYZ (m) | 그리퍼 요 | 동작 |
 | --- | --- | --- | ---: | --- |
-| 접근 | F-03 | `(0.19399984, -0.06437967, 0.16300000)` | −90° | 열린 상태로 파지점까지 수직 하강 |
-| 병목 파지 | F-04 | `(0.19399984, -0.06437967, 0.11800000)` | −90° | 자세를 유지하며 닫기 |
+| 병목 근처 접근 | F-03 | `(0.19399984, -0.06437967, 0.16300000)` | −90° | 그리퍼를 연 채 파지 목표 위치보다 월드 +Z로 45 mm 위인 접근 자세로 이동 |
+| 병목 접근·파지 | F-20, F-04 | `(0.19399984, -0.06437967, 0.11800000)` | −90° | 그리퍼를 연 채 접근 자세에서 파지 자세까지 수직 하강(F-20). 도달 후 자세를 유지하며 닫기(F-04). |
 | 들어 올리기 | F-05 | `(0.19399984, -0.06437967, 0.17800000)` | −90° | 병을 세운 채 수직 상승 |
 | 빈 칸 상부 | F-05 | `(0.10484411, 0.17546622, 0.17800000)` | 약 −12.50° | 병을 세운 채 이송·회전 |
 | 배치 | F-06, F-08 | `(0.10484411, 0.17546622, 0.12300000)` | 약 −12.50° | 수직 하강 후 바닥 지지를 확인하고 열기 |

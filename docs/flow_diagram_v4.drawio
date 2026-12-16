@@ -49,7 +49,7 @@
         <mxCell id="J-approach" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#fff4da;strokeColor=#b7791f;spacing=6;" value="&lt;b&gt;F-17.2a 병목 접근을 시작할지 결정&lt;/b&gt;&lt;br&gt;접근 자세에 도달했으면 수직 하강">
           <mxGeometry as="geometry" x="465" y="371" width="415" height="79" />
         </mxCell>
-        <mxCell id="A-approach" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#ecf6ee;strokeColor=#51845d;spacing=6;" value="&lt;b&gt;F-03 병목 접근 · R-01·R-04&lt;/b&gt;&lt;br&gt;그리퍼를 연 채 병목 파지 자세까지 수직 하강">
+        <mxCell id="A-approach" parent="1" vertex="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontSize=16;fontColor=#1d2939;fillColor=#ecf6ee;strokeColor=#51845d;spacing=6;" value="&lt;b&gt;F-20 병목 접근 · R-01·R-04&lt;/b&gt;&lt;br&gt;그리퍼를 연 채 병목 파지 자세까지 수직 하강">
           <mxGeometry as="geometry" x="940" y="371" width="480" height="79" />
         </mxCell>
         <mxCell id="e-observe-approach" edge="1" parent="1" source="O-approach" target="J-approach" value="관측" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#435674;fontColor=#435674;fontSize=13;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
