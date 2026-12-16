@@ -1,6 +1,8 @@
 """v0 장면에서 픽 앤 플레이스 경로의 표본 자세마다 접촉을 검사한다."""
 
+from argparse import ArgumentParser
 from collections.abc import Callable
+from itertools import product
 from math import pi
 from pathlib import Path
 
@@ -8,28 +10,64 @@ import mujoco
 import numpy as np
 
 from check_neck_grasp import BOTTLE, CLOSED, DRIVE, OPEN, START, Trial, vector
-from check_v0_scene import HAND_OFFSET, SCENE, SUPPORTS, bottle_bottom_waypoints, yaw_matrix
+from check_v0_scene import HAND_OFFSET, SCENE, SUPPORTS, bottle_bottom_waypoints, placement_xy_bounds, yaw_matrix
 
 PICKUP_YAW = -pi / 2
+
+
+class PathCheckError(RuntimeError):
+    """A sampled pose did not meet the geometric path criteria."""
+
+
+def standby_data(model: mujoco.MjModel) -> mujoco.MjData:
+    data = mujoco.MjData(model)
+    mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
+    mujoco.mj_forward(model, data)
+    return data
+
+
+def shifted_layout(
+    xml: Path, data: mujoco.MjData, pickup_xy: np.ndarray, placement_xy: np.ndarray,
+) -> tuple[mujoco.MjModel, mujoco.MjData]:
+    """Move the box and its contents together while keeping the belt fixed."""
+    pickup_shift = pickup_xy - data.body(BOTTLE).xpos[:2]
+    box_shift = np.r_[placement_xy - data.site("target_cell_center").xpos[:2], 0.0]
+    box_rotation = data.body("packing_box").xmat.reshape(3, 3)
+    spec = mujoco.MjSpec.from_file(str(xml))
+    spec.body("packing_box").pos[:] += box_shift
+    spec.geom("conveyor_belt").pos[:] -= box_rotation.T @ box_shift
+    model = spec.compile()
+    data = standby_data(model)
+    for bottle in SUPPORTS:
+        shift = pickup_shift if bottle == BOTTLE else box_shift[:2]
+        joint = model.body(bottle).jntadr[0]
+        address = model.jnt_qposadr[joint]
+        data.qpos[address:address + 2] += shift
+    mujoco.mj_forward(model, data)
+    return model, data
 
 
 def check_layout(
     xml: Path,
     on_pose: Callable[[str, mujoco.MjModel, mujoco.MjData, list[int]], None] | None = None,
+    *,
+    candidate: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> None:
     """장면 XML을 불러와 경로의 도달 여부와 허용 접촉 조건을 검사한다.
 
     표본 자세를 구할 수 없거나 관절 한계 위반 또는 금지 접촉이 발견되면
-    RuntimeError를 발생시킨다. on_pose가 주어지면 검사 직후 각 표본의 상태를 전달한다.
+    PathCheckError를 발생시킨다. on_pose가 주어지면 검사 직후 각 표본의 상태를 전달한다.
     """
     # 대기 자세를 기준으로 병과 배치 지점 사이의 수평 회전각을 구한다.
     model = mujoco.MjModel.from_xml_path(str(xml))
-    data = mujoco.MjData(model)
-    mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
-    mujoco.mj_forward(model, data)
+    data = standby_data(model)
+    if candidate is not None:
+        model, data = shifted_layout(xml, data, *candidate)
     pickup = data.body(BOTTLE).xpos.copy()
     placement = data.site("target_cell_center").xpos.copy()
     standby, raised, raised_place, turn = bottle_bottom_waypoints(pickup, placement)
+    if candidate is not None:
+        raised_place[:2] = placement[:2]
 
     # 팔 구동 관절과 그리퍼 연동 관절을 구분해 각 관절의 위치를 계산할 준비를 한다.
     drive = model.joint(DRIVE).id
@@ -56,7 +94,7 @@ def check_layout(
     q = np.array(START)
     place_yaw = PICKUP_YAW + turn
 
-    def solve(bottom: np.ndarray, yaw: float) -> None:
+    def solve(phase: str, bottom: np.ndarray, yaw: float) -> None:
         """병 바닥의 목표점과 요 각도에서 그리퍼 목표 자세를 구하고 팔 관절값 q를 갱신한다."""
         nonlocal q
         goal_rot = yaw_matrix(yaw)
@@ -76,7 +114,7 @@ def check_layout(
                 np.r_[jac, damping], np.r_[residual, np.zeros(len(arm))], rcond=None,
             )[0]
             q = np.clip(q + np.clip(delta, -0.15, 0.15), low, high)
-        raise RuntimeError(f"No arm pose found for {bottom} at yaw {yaw:.4f}")
+        raise PathCheckError(f"{phase}: No arm pose found for {bottom} at yaw {yaw:.4f}")
 
     def verify(phase, tool_bottom, yaw, grip, bottle_bottom) -> None:
         """단일 표본에서 관절 범위와 접촉을 검사하고 위반 시 공정 단계명을 보고한다.
@@ -85,12 +123,12 @@ def check_layout(
         실제로 장면에 놓을 병의 바닥 위치다. yaw와 grip은 라디안 단위다.
         """
         # 팔과 그리퍼를 목표 자세로 맞춘 뒤 지정된 병 위치에서 접촉을 계산한다.
-        solve(tool_bottom, yaw)
+        solve(phase, tool_bottom, yaw)
         for name, (multiplier, offset) in coupled.items():
             angle = grip * multiplier + offset
             joint = model.joint(name)
             if not joint.range[0] - 1e-9 <= angle <= joint.range[1] + 1e-9:
-                raise RuntimeError(f"{phase}: {name} exceeds its URDF joint limits")
+                raise PathCheckError(f"{phase}: {name} exceeds its URDF joint limits")
             data.joint(name).qpos[0] = angle
         data.qpos[bottle_qpos:bottle_qpos + 3] = bottle_bottom
         mujoco.mj_forward(model, data)
@@ -113,10 +151,10 @@ def check_layout(
                         continue
                 else:
                     link = other
-                raise RuntimeError(f"{phase}: {part} touched {link} at {bottle_bottom}")
+                raise PathCheckError(f"{phase}: {part} touched {link} at {bottle_bottom}")
             if model.geom_contype[b] == 1:
                 a, b = b, a
-            raise RuntimeError(
+            raise PathCheckError(
                 f"{phase}: {model.body(model.geom_bodyid[a]).name} touched "
                 f"{model.geom(b).name} at {tool_bottom}"
             )
@@ -149,11 +187,18 @@ def check_layout(
     print("PASS close: 66 poses")
     linear("lift", pickup, raised, PICKUP_YAW, CLOSED, True, None)
 
-    # 병을 들어 올린 높이에서 위치와 요 각도를 함께 회전시켜 이송 구간을 검사한다.
-    for theta in np.linspace(0, turn, 321):
+    # 높이를 유지하면서 회전하고, 반경 차이가 있으면 빈 칸 위까지 반경도 보간한다.
+    start_radius = np.linalg.norm(raised[:2])
+    end_radius = np.linalg.norm(raised_place[:2])
+    radial_change = end_radius - start_radius
+    length_bound = max(start_radius, end_radius) * abs(turn) + abs(radial_change)
+    intervals = max(320, int(np.ceil(length_bound / 0.001)))
+    for fraction in np.linspace(0, 1, intervals + 1):
+        theta = fraction * turn
         point = yaw_matrix(theta) @ raised
+        point[:2] *= 1 + fraction * radial_change / start_radius
         verify("transfer", point, PICKUP_YAW + theta, CLOSED, point)
-    print("PASS transfer: 321 poses")
+    print(f"PASS transfer: {intervals + 1} poses")
     # 배치 위치까지 내리고, 병을 내려놓은 상태에서 그리퍼를 열어 후퇴한다.
     linear("placement descent", raised_place, placement, place_yaw, CLOSED, True, None)
     print_pose("Placement")
@@ -163,5 +208,36 @@ def check_layout(
     linear("placement retreat", placement, raised_place, place_yaw, OPEN, False, placement)
 
 
+def check_candidate_layouts(xml: Path) -> int:
+    """Check the baseline and all pickup-corner/placement-corner pairs."""
+    model = mujoco.MjModel.from_xml_path(str(xml))
+    pickup_bounds, placement_bounds = placement_xy_bounds(model, standby_data(model))
+    corners = list(product(range(2), repeat=2))
+    cases = [("baseline", None)]
+    for i, (px, py) in enumerate(corners, 1):
+        pickup_xy = pickup_bounds[[px, py], [0, 1]]
+        for j, (cx, cy) in enumerate(corners, 1):
+            placement_xy = placement_bounds[[cx, cy], [0, 1]]
+            name = f"P{i}-C{j} pickup XY={pickup_xy} cell XY={placement_xy}"
+            cases.append((name, (pickup_xy, placement_xy)))
+
+    failures = 0
+    for name, candidate in cases:
+        print(f"\nCASE {name}")
+        try:
+            check_layout(xml, candidate=candidate)
+        except PathCheckError as error:
+            print(f"FAIL CASE {name}: {error}")
+            failures += 1
+        else:
+            print(f"PASS CASE {name}")
+    print(f"\nSUMMARY: {len(cases) - failures}/{len(cases)} paths passed, {failures} failed")
+    return int(failures > 0)
+
+
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--corners", action="store_true", help="검사 범위에 투입·배치 꼭짓점 16개 조합을 추가한다.")
+    if parser.parse_args().corners:
+        raise SystemExit(check_candidate_layouts(SCENE))
     check_layout(SCENE)
