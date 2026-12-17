@@ -6,6 +6,8 @@
 
 ## 상태도
 
+![behavior-state.png](./behavior-state.png)
+
 ```mermaid
 flowchart LR
     S0["S0 초기화·대기"] -->|초기화 완료| S1["S1 병목 근처 접근"]

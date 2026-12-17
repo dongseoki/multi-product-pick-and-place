@@ -1,0 +1,118 @@
+<mxfile host="Electron">
+  <diagram id="behavior-state" name="동작 상태도">
+    <mxGraphModel dx="1414" dy="841" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontStyle=1;fontSize=22;fontColor=#1d2939;" value="인쇄면을 보호하는 로봇팔 병목 파지 · 상태도" vertex="1">
+          <mxGeometry height="40" width="940" x="80" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="note" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" value="정상 전이 → 실선　　공통 중단 → 점선　　재시도 없음: 본시험은 첫 시도만 집계" vertex="1">
+          <mxGeometry height="46" width="800" x="150" y="770" as="geometry" />
+        </mxCell>
+        <mxCell id="S0" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S0&lt;/b&gt;&lt;br&gt;초기화·대기" vertex="1">
+          <mxGeometry height="58" width="125" x="780" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="S1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S1&lt;/b&gt;&lt;br&gt;병목 근처 접근" vertex="1">
+          <mxGeometry height="58" width="125" x="400" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="S2" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S2&lt;/b&gt;&lt;br&gt;병목 접근" vertex="1">
+          <mxGeometry height="58" width="125" x="110" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="S3" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S3&lt;/b&gt;&lt;br&gt;병목 파지" vertex="1">
+          <mxGeometry height="58" width="125" x="100" y="288" as="geometry" />
+        </mxCell>
+        <mxCell id="S4" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S4&lt;/b&gt;&lt;br&gt;들어 올리기" vertex="1">
+          <mxGeometry height="58" width="125" x="340" y="288" as="geometry" />
+        </mxCell>
+        <mxCell id="S5" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S5&lt;/b&gt;&lt;br&gt;목표 칸 위로 이송" vertex="1">
+          <mxGeometry height="58" width="125" x="580" y="288" as="geometry" />
+        </mxCell>
+        <mxCell id="S6" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S6&lt;/b&gt;&lt;br&gt;수직 하강" vertex="1">
+          <mxGeometry height="58" width="125" x="850" y="288" as="geometry" />
+        </mxCell>
+        <mxCell id="S7" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S7&lt;/b&gt;&lt;br&gt;그리퍼 열기·해제" vertex="1">
+          <mxGeometry height="58" width="125" x="850" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="S8" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S8&lt;/b&gt;&lt;br&gt;수직 후퇴" vertex="1">
+          <mxGeometry height="58" width="125" x="580" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="S9" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S9&lt;/b&gt;&lt;br&gt;대기 자세 복귀" vertex="1">
+          <mxGeometry height="58" width="125" x="350" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="S10" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S10&lt;/b&gt;&lt;br&gt;회차 결과 확정" vertex="1">
+          <mxGeometry height="58" width="125" x="60" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="jWSude_6iP3goT22g37o-5" edge="1" parent="1" source="S12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.25;exitY=0;exitDx=0;exitDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="S0" value="&lt;span style=&quot;background-color: rgb(255, 255, 255);&quot;&gt;다음 배치 있음&lt;/span&gt;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="31.3" y="150" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="S12" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S12&lt;/b&gt;&lt;br&gt;다음 회차 결정" vertex="1">
+          <mxGeometry height="58" width="125" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="S13" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;S13&lt;/b&gt;&lt;br&gt;본시험 판정·기록" vertex="1">
+          <mxGeometry height="58" width="125" x="260" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="END" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#5271a8;fontSize=13;spacing=6;" value="&lt;b&gt;END&lt;/b&gt;&lt;br&gt;끝" vertex="1">
+          <mxGeometry height="58" width="125" x="550" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" edge="1" parent="1" source="S0" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S1" value="초기화 완료">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="S1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S2" value="접근 자세 도달">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="S2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S3" value="파지 자세 도달">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="S3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S4" value="양쪽 병목 접촉 확인">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="S4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S5" value="투입 받침에서 들림">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="S5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S6" value="목표 자세 도달·지지 유지">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="S6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S7" value="목표 칸 바닥 지지">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="S7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S8" value="열림 확인">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="S8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S9" value="후퇴 목표 도달">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="S9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S10" value="대기 복귀·안착 관측 완료">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="S10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S12" value="회차 결과 저장">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="S12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="S13" value="예정 배치 처리 완료">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="S13" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#5271a8;" target="END" value="판정 저장">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="interrupt" edge="1" parent="1" source="jWSude_6iP3goT22g37o-2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=block;endFill=1;fontSize=12;strokeColor=#c00000;exitX=0.5;exitY=1;exitDx=0;exitDy=0;" target="S11" value="전이표의 상태별 중단 조건">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="840" y="620" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="S11" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#c00000;fontSize=13;spacing=6;" value="&lt;b&gt;S11&lt;/b&gt;&lt;br&gt;중단·기록" vertex="1">
+          <mxGeometry height="58" width="125" x="815" y="680" as="geometry" />
+        </mxCell>
+        <mxCell id="tLnyeMbasqNNC9Sc7DKl-1" edge="1" parent="1" source="S11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#c00000;" target="S12" value="중단 기록 저장">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="jWSude_6iP3goT22g37o-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#c00000;fontSize=13;spacing=6;" value="&lt;b&gt;회차 초기화, 실행 S0~S9&lt;/b&gt;" vertex="1">
+          <mxGeometry height="58" width="145" x="805" y="510" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
