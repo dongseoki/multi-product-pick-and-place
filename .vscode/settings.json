@@ -7,5 +7,6 @@
     "python.analysis.extraPaths": [
         "/opt/ros/lyrical/opt/gz_math_vendor/lib/python",
         "/opt/ros/lyrical/lib/python3.14/site-packages"
-    ]
+    ],
+    "cmake.sourceDirectory": "/home/dslee/workspace/multi-product-pick-and-place/src/multi_ppp_bringup"
 }
