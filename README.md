@@ -21,6 +21,13 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 - [`check_v0_scene.py`](scripts/check_v0_scene.py)는 장면을 불러와 병 4개의 배치, 목표 칸이 비어 있는지, 대기 1초 동안 병이 안정적으로 놓여 있는지를 검사한다. 검사를 통과하면 `--viewer` 옵션으로 대기 자세의 MuJoCo 뷰어를 연다. 터미널에서 검사 결과만 보려면 `--viewer`를 빼고 실행한다.
 
 예상 출력과 스크린샷 저장 방법은 [장면 v0 실행과 확인](docs/scene.md#장면-v0-실행과-확인)을 참고한다.
+### ros2 launcher 실행
+```sh
+source /opt/ros/jazzy/setup.bash
+colcon build
+source install/setup.bash
+ros2 launch multi_ppp_bringup multi_ppp_launch.py
+```
 
 ### 에이전트와 Obsidian 연동
 
