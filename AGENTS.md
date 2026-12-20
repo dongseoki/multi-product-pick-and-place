@@ -2,7 +2,7 @@
 
 ## 외부 참고 자료
 
-작업에 필요한 자료를 아래 목록에서 골라 읽는다. 이 프로젝트의 WSL 환경에서 경로 기준은 `/mnt/c/Users/user/OneDrive/Documents/Obsidian Vault`이다.
+외부 참고 자료가 필요한 작업에서는 에이전트 실행 환경의 `OBSIDIAN_VAULT_PATH`를 확인한다. 값이 접근 가능한 Vault 폴더의 절대 경로이면, 아래 상대 경로를 그 폴더 기준으로 해석해 필요한 자료를 읽는다. 환경변수가 비어 있거나 경로에 접근할 수 없으면 실제 Vault 경로를 추정하지 말고 [README의 설정 안내](README.md#에이전트와-obsidian-연동)를 참고한다.
 
 - `Output/MuJoCo 미니 프로젝트 주제 발표 초안 - 인쇄면을 보호하는 병목 파지.md` — 미니 프로젝트의 발표 구성과 병목 파지 배경
 - `Output/다품종 Pick and Place 프로젝트 실행 문서.md` — 최종 프로젝트의 공정과 단계별 실행 계획
@@ -20,4 +20,4 @@
 
 ## 발표용 PowerPoint
 
-이 프로젝트의 발표용 PPTX 제작을 요청받으면, 다른 템플릿이 지정되지 않은 경우 위 WSL 기준 경로의 `raw/data/big_files/Technology Consulting _ by Slidesgo.pptx`를 사용한다. 완성본에 템플릿의 Slidesgo 출처 슬라이드를 포함한다.
+이 프로젝트의 발표용 PPTX 제작을 요청받으면, 다른 템플릿이 지정되지 않은 경우 `OBSIDIAN_VAULT_PATH` 기준의 `raw/data/big_files/Technology Consulting _ by Slidesgo.pptx`를 사용한다. 완성본에 템플릿의 Slidesgo 출처 슬라이드를 포함한다.

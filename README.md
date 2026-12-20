@@ -22,6 +22,27 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 
 예상 출력과 스크린샷 저장 방법은 [장면 v0 실행과 확인](docs/scene.md#장면-v0-실행과-확인)을 참고한다.
 
+### 에이전트와 Obsidian 연동
+
+에이전트에서 프로젝트의 외부 참고 자료를 읽으려면 실행 환경에 `OBSIDIAN_VAULT_PATH`를 설정한다. 값은 해당 환경에서 접근할 수 있는 Vault 루트의 절대 경로다. [외부 참고 자료 목록](AGENTS.md#외부-참고-자료)의 문서와 기본 발표 템플릿은 이 경로를 기준으로 찾는다.
+
+Bash를 사용하는 WSL, Linux, macOS에서는 에이전트를 실행할 터미널에서 아래 명령을 실행한다. 경로를 각 컴퓨터의 실제 Vault 경로로 바꾼다.
+
+```bash
+# 아래는 WSL에서 Windows의 OneDrive Vault를 사용하는 예시다.
+export OBSIDIAN_VAULT_PATH="/mnt/c/Users/user/OneDrive/Documents/Obsidian Vault"
+
+if [[ ${OBSIDIAN_VAULT_PATH:-} = /* && -d "$OBSIDIAN_VAULT_PATH" ]]; then
+  printf 'Vault 경로 확인: %s\n' "$OBSIDIAN_VAULT_PATH"
+else
+  printf '접근 가능한 Vault의 절대 경로를 설정하세요.\n' >&2
+fi
+```
+
+경로 확인 메시지가 나오면 같은 터미널의 저장소 루트에서 에이전트를 실행한다. 예를 들어 Codex CLI는 `codex`로 시작한다. Bash에서 매번 설정하려면 `export` 줄을 `~/.bashrc`에 추가한다. 앱이나 IDE로 실행하는 경우에는 해당 에이전트 실행 환경에 변수를 설정한 뒤 세션을 새로 시작한다.
+
+대화 내용을 Vault에 저장하는 기능까지 사용하려면 에이전트에 `obsidian-save` 스킬도 설치한다.
+
 ## 폴더 구조
 
 - [`docs/`](docs/) — 강의 산출물, 작업 체크리스트, 실험 기록, 발표 자료
