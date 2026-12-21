@@ -4,6 +4,8 @@ https://github.com/dongseoki/multi-product-pick-and-place
 
 ## Quick Start
 
+### Ubuntu 24.04 호스트에서 직접 실행
+
 [uv](https://docs.astral.sh/uv/)가 설치되어 있고 GUI 창을 열 수 있는 환경에서 아래 명령을 순서대로 실행한다.
 
 ```bash
@@ -28,6 +30,10 @@ colcon build
 source install/setup.bash
 ros2 launch multi_ppp_bringup multi_ppp_launch.py
 ```
+
+### Docker 개발 환경에서 실행
+
+Ubuntu 24.04 또는 WSL2 Ubuntu 24.04에서 [Docker Quick Start](docs/docker.md)에 따라 이미지를 빌드하고 컨테이너를 실행한다. VS Code의 Dev Containers로 접속해 MuJoCo Viewer와 ROS 2 Jazzy를 실행할 수 있다. WSL2에서는 Docker Desktop 연동을 사용한다.
 
 ### 에이전트와 Obsidian 연동
 

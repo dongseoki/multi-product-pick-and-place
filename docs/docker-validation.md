@@ -9,3 +9,4 @@
 | 5. 컨테이너 실행 | Python 3.12.16 및 MuJoCo 4.1.0 확인. 로봇 모델 생성, 장면 v0 검사, Python 테스트 10개, ROS 2 패키지 2개 빌드와 시작 로그 확인 |
 | 6. VS Code 개발 설정 | Jazzy 및 저장소 상대 경로 적용. Ubuntu에서 Dev Containers 확장을 설치했고 접속 검증은 진행 중 |
 | 7. WSL2 | WSLg 실행 안내 및 명령 문법 확인. 이미지에 Mesa D3D12 드라이버 확인. Windows와 Docker Desktop에서 실행 확인 대기 |
+| 8. Quick Start | README에서 Docker 문서 연결. 네이티브 및 WSL2 Bash 예제 문법과 문서 변경 검사 통과 |
