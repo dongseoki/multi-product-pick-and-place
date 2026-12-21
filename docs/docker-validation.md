@@ -13,3 +13,5 @@
 | 9. 호스트 회귀 및 재시작 | 별도 Ubuntu 체크아웃에서 로봇 모델 생성, 장면 v0 검사, Viewer 창, Python 테스트 10개, ROS 2 패키지 2개 빌드와 런처 시작 로그 확인. 컨테이너 재시작 후 가상환경, ROS 2 설치 결과, 생성 모델과 NVIDIA OpenGL 확인 |
 
 ROS 2가 설정된 셸에서 Python 테스트를 실행할 때는 `env -u PYTHONPATH uv run --locked python -m pytest -q tests`를 사용했다.
+
+원격 브랜치의 `0be9426`을 새로 복제해 Quick Start의 빌드, 볼륨 초기화, Ubuntu 실행 명령을 다시 검증했다. RTX 3060 렌더러, MuJoCo Viewer 창, ROS 2 런처와 테스트 10개를 확인했다. 재시작 후에도 GPU 접근과 볼륨 데이터가 유지됐다.

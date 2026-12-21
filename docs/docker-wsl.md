@@ -19,6 +19,13 @@ docker run -d --name multi-ppp-dev \
   multi-ppp:jazzy sleep infinity
 ```
 
+컨테이너에 NVIDIA GPU가 연결됐는지와 WSLg에서 OpenGL이 가속되는지 각각 확인한다.
+
+```bash
+docker exec multi-ppp-dev nvidia-smi --query-gpu=name --format=csv,noheader
+docker exec multi-ppp-dev glxinfo -B
+```
+
 Ubuntu 터미널에서 `code .`을 실행해 WSL 창을 열고, [VS Code 접속 및 실행](docker.md#vs-code-접속-및-실행) 절차를 따른다.
 
 `glxinfo -B`의 렌더러가 `D3D12 (NVIDIA …)`인지 확인하고 MuJoCo Viewer가 열리는지 확인한다. `llvmpipe`는 소프트웨어 렌더링이다. WSLg 경로나 장치 연결에서 오류가 나면 WSL 업데이트 상태와 Ubuntu 24.04 배포판의 Docker Desktop 연동 설정을 확인한다. 이 절차는 Ubuntu 네이티브 개발 PC에서 문법과 이미지 내 D3D12 드라이버를 확인했으며, WSL2와 Docker Desktop에서의 실행은 검증 대기 중이다. [Microsoft WSLg 컨테이너 예제](https://github.com/microsoft/wslg/blob/main/samples/container/Containers.md)
