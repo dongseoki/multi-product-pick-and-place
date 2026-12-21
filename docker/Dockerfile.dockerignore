@@ -1,0 +1,4 @@
+**
+!.python-version
+!docker/Dockerfile
+!docker/Dockerfile.dockerignore
