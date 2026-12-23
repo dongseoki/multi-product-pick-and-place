@@ -1,0 +1,101 @@
+{
+  "case": "slip",
+  "allowed": false,
+  "truth": false,
+  "log": [
+    {
+      "t": 0.0,
+      "state": "S1",
+      "action": "approach",
+      "reason": "",
+      "opening_rad": 0.15,
+      "rise_mm": 0.0,
+      "neck": [],
+      "cap": []
+    },
+    {
+      "t": 0.45,
+      "state": "S1",
+      "action": "align",
+      "reason": "",
+      "opening_rad": 0.15,
+      "offset_mm": 0.197,
+      "rise_mm": -0.108,
+      "neck": [],
+      "cap": []
+    },
+    {
+      "t": 0.75,
+      "state": "S2",
+      "action": "descend",
+      "reason": "",
+      "opening_rad": 0.15,
+      "offset_mm": 0.064,
+      "rise_mm": -0.109,
+      "neck": [],
+      "cap": []
+    },
+    {
+      "t": 1.75,
+      "state": "S3",
+      "action": "close",
+      "reason": "",
+      "opening_rad": 0.15,
+      "offset_mm": 0.005,
+      "rise_mm": -0.109,
+      "neck": [],
+      "cap": []
+    },
+    {
+      "t": 2.4,
+      "state": "S4",
+      "action": "lift",
+      "reason": "",
+      "opening_rad": -0.478502,
+      "cap_z_mm": 138.668,
+      "cap_offset_mm": [
+        -0.236,
+        0.024,
+        20.655
+      ],
+      "rise_mm": 0.535,
+      "neck": [
+        "gripper_left1",
+        "gripper_right1"
+      ],
+      "cap": [
+        "gripper_left2",
+        "gripper_right2"
+      ]
+    },
+    {
+      "t": 2.85,
+      "state": "S4",
+      "action": "hold",
+      "reason": "empty or obstructed",
+      "opening_rad": -0.466858,
+      "rise_mm": 18.575,
+      "neck": [],
+      "cap": [
+        "gripper_left1",
+        "gripper_left2",
+        "gripper_right1",
+        "gripper_right2"
+      ]
+    },
+    {
+      "t": 4.401,
+      "state": "S11",
+      "action": "stop",
+      "reason": "empty or obstructed",
+      "rise_mm": 13.547,
+      "neck": [],
+      "cap": [
+        "gripper_left1",
+        "gripper_left2",
+        "gripper_right1",
+        "gripper_right2"
+      ]
+    }
+  ]
+}
