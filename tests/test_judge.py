@@ -5,6 +5,7 @@ from dataclasses import replace
 import pytest
 
 from src.judge import TrialResult, judge_cycle_time, judge_episode
+from src.release_check import ReleaseMonitor, TrialSample
 
 
 SUCCESS = TrialResult(
@@ -57,3 +58,22 @@ def test_cycle_time_is_judged_separately():
 def test_cycle_time_without_limit_is_unevaluated():
     """T-05: 사이클타임 상한을 정하기 전에는 시간 목표를 판정하지 않는다."""
     assert judge_cycle_time(SUCCESS) is None
+
+
+def test_allowed_drop_without_seating_counts_as_one_miss():
+    check = ReleaseMonitor(
+        target_bounds=(-0.03, 0.03, -0.03, 0.03), floor_z=0, support_timeout_s=0.1
+    )
+    held = TrialSample(
+        time_s=0, state="S7", gripper_support=True, open_applied=True,
+        bottle_bottom_z=0.005, bottom_bounds=(-0.025, 0.025, -0.025, 0.025),
+    )
+    released = replace(held, time_s=0.01, gripper_support=False, open_applied=False)
+    check.observe(held)
+    check.observe(released)
+    check.observe(replace(released, time_s=0.05, floor_support="TARGET", bottle_bottom_z=0))
+    check.observe(replace(released, time_s=0.1))
+    miss = check.result(elapsed_s=4)
+    assert not miss.dropped and not miss.seated
+    assert judge_episode([SUCCESS] * 9 + [miss])
+    assert not judge_episode([SUCCESS] * 8 + [miss] * 2)
