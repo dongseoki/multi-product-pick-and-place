@@ -107,7 +107,8 @@ fi
 9일차 제출 문서 4개는 다음 날 제출한다(9일차 PDF 6·23쪽).
 
 ## 프로젝트 TODO
-- [TODO](unofficial-doc/TODO.md)
+- [TODO](unofficial-docs/TODO.md)
+- [RGB 카메라 도입 단계별 작업](unofficial-docs/RGB_카메라도입_단계별_작업.md)
 
 ## 프로젝트 참고 문서
 
@@ -122,7 +123,8 @@ fi
 
 ## 설계 결정 기록 (ADR)
 
-- [ADR 0001 — 센서 없이 집기·이송·배치를 먼저 검증한다](adr/0001-simulation-first-without-sensors.md)
+- [ADR 0002 — RGB 영상으로 병목과 빈 칸을 찾아 제어한다](adr/0002-rgb-camera-control.md) · 현행 설계
+- 이전 결정 [ADR 0001 — 센서 없이 집기·이송·배치를 먼저 검증한다](adr/0001-simulation-first-without-sensors.md)
 
 ## 개발 환경
 
