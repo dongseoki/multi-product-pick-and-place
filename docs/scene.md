@@ -1,6 +1,6 @@
 # D07 장면 구성표 — 병목 파지 장면 v0
 
-> D07 · 작성 이동석(시뮬레이션) · 검토 이동석(PM) · 상태 작성 · v0.3
+> D07 · 작성 이동석(시뮬레이션) · 검토 이동석(PM) · 상태 작성 · v0.4
 >
 > 아래 수치는 장면 v0의 시뮬레이션 가정값이다. 길이는 m, 질량은 kg로 적는다.
 
@@ -34,17 +34,17 @@
 
 ![바닥 고정판에서 카메라까지 두 스탠드가 보이는 검증 전경](scene-v0-overview.png)
 
-[장면 XML](../scenes/v0.xml)의 각 스탠드는 바닥 고정판, 기둥, 주황색 브래킷, 본체와 렌즈로 구성한다. 바닥 z = −0.912 m에서 광학 중심까지 2.400 m다. 투입부는 손가락이 뚜껑을 가리는 면적을 줄이고 배치부는 빈 칸 바닥이 보이도록 위치를 조정했다. 고정 카메라의 각도는 수평 기준이며 세 시점 모두 렌즈 앞면 중심에서 로컬 −Z 방향을 본다.
+[장면 XML](../scenes/v0.xml)의 각 스탠드는 바닥 고정판, 기둥, 주황색 브래킷, 본체와 렌즈로 구성한다. 기둥은 작업대 밖에 두고 상부 암을 작업대 위로 뻗었다. 두 광학 중심은 바닥에서 1.650 m, 투입 받침·벨트 윗면에서 0.750 m 높이에 있다. 투입부는 손가락이 뚜껑을 가리는 면적을 줄이고 배치부는 빈 칸 바닥이 보이도록 위치를 조정했다. 고정 카메라의 각도는 수평 기준이며 세 시점 모두 렌즈 앞면 중심에서 로컬 −Z 방향을 본다.
 
 | 시점 | 광학 중심 (m) | 방향 · 세로 화각 | 대기 RGB |
 | --- | --- | --- | --- |
-| `pickup_view` | 월드 (1.25, −0.20, 1.488) | 하향 52.5° · 11° | [투입 병](scene-v0-pickup-view.png) |
-| `packing_view` | 월드 (1.25, 0.62, 1.488) | 하향 48.8° · 11° | [박스와 빈 칸](scene-v0-packing-view.png) |
-| `wrist_view` | `gripper_base` 기준 (0, 0.054, 0.055) | 손끝 사이를 향한 로컬 −Z · 74° | [병 뚜껑과 손가락](scene-v0-wrist-view.png) |
+| `pickup_view` | 월드 (0.430, −0.064, 0.738) | 하향 70° · 41° | [투입 병](scene-v0-pickup-view.png) |
+| `packing_view` | 월드 (0.06984411, 0.21046622, 0.738) | 수직 하향 90° · 41° | [박스와 빈 칸](scene-v0-packing-view.png) |
+| `wrist_view` | `gripper_base` 기준 (0, 0.016, 0.112) | 로컬 −Z에서 손끝 방향(+Y)으로 25° · 50° | [병 뚜껑과 손가락](scene-v0-wrist-view.png) |
 
 ![그리퍼 고정부에서 뻗은 브래킷과 아래를 향하는 손목 렌즈](scene-v0-wrist-mount.png)
 
-[생성 스크립트](../scripts/prepare_v0_robot.py)가 손목 카메라를 그리퍼 고정부에 부착한다. 모든 장착물은 질량 0, 충돌 비활성인 시각 형상이다. 기준 경로 675개 자세에서 손목 시점이 고정부를 추종하는지 검사했다. 로봇의 보수적 도달 범위와 스탠드의 수평 이격 하한은 투입부 약 0.599 m, 배치부 약 0.702 m다. [자세별 작업 영상과 가림](sensors.md#설치와-작업-영상) · [BOM](bom.md)
+[생성 스크립트](../scripts/prepare_v0_robot.py)가 손목 카메라를 그리퍼 고정부에 부착한다. 모든 장착물은 질량 0, 충돌 비활성인 시각 형상이다. 기준 경로 675개 자세에서 손목 시점이 고정부를 추종하는지 검사했다. 고정 링크를 한 덩어리로 계산한 로봇 도달 구와 스탠드 형상 사이의 3차원 이격 하한은 투입부 약 0.204 m, 배치부 약 0.120 m다. [자세별 작업 영상과 가림](sensors.md#설치와-작업-영상) · [BOM](bom.md)
 
 ## v0 기준 배치
 
@@ -78,7 +78,7 @@ MUJOCO_GL=egl uv run --locked python scripts/check_v0_scene.py --camera-views do
   --overview --screenshot docs/scene-v0-overview.png
 ```
 
-`--camera-views`는 지정한 폴더에 대기·접근·파지·하강 작업 영상 9장과 손목 근접도를 저장한다. 작업 영상에서 모든 site와 투입 구역 표시를 숨기고 네 칸의 바닥색을 통일했다. EGL이 없는 데스크톱에서는 `MUJOCO_GL=egl`을 생략할 수 있다.
+`--camera-views`는 지정한 폴더에 대기·접근·파지·하강 FHD 작업 영상 9장과 손목 근접도를 저장한다. 작업 영상에서 모든 site와 투입 구역 표시를 숨기고 네 칸의 바닥색을 통일했다. EGL이 없는 데스크톱에서는 `MUJOCO_GL=egl`을 생략할 수 있다.
 
 장면 검사 명령에 `--viewer`를 붙이면 대기 자세에서 전체 장면이 보이는 MuJoCo 뷰어가 열린다. `--overview --screenshot docs/scene-v0-overview.png`를 붙이면 1초 대기 후의 전체 화면을 저장한다. `--screenshot`만 사용하면 작업면을 가까이서 촬영하고, `--top-down`을 붙이면 수직 상공에서 촬영한다.
 
@@ -93,6 +93,8 @@ MUJOCO_GL=egl uv run --locked python scripts/check_v0_scene.py --camera-views do
 ```text
 PASS: both platforms are 0.900 m high; base-aligned edges, center angle 90.000°
 PASS: 1.720 m static observer on the floor; conservative clearance 0.159 m
+PASS: pickup stand clearance >= 0.204 m
+PASS: packing stand clearance >= 0.120 m
 PASS: 4 bottles, total 0.400 kg
 PASS: 3 occupied cells, 1 empty target cell (+x, +y)
 PASS: standby held for 1.000 s; max bottle drift 0.115 mm

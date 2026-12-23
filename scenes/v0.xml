@@ -2,11 +2,11 @@
   <!-- 장면 안내 그림의 번호는 docs/scene-v0-guide.png와 대응한다. -->
   <compiler angle="radian"/>
   <option timestep="0.001" integrator="implicitfast" iterations="80" cone="elliptic"/>
-  <statistic center=".28 .15 .31" extent="2.95"/>
+  <statistic center=".00 .20 -.03" extent="2.58"/>
   <visual>
     <quality shadowsize="4096"/>
     <map znear=".003"/>
-    <global azimuth="58" elevation="-17" offwidth="1000" offheight="750"/>
+    <global azimuth="58" elevation="-17" offwidth="1920" offheight="1080"/>
   </visual>
   <!-- [3] 로봇팔·그리퍼. 링크, 관절, 액추에이터는 포함 파일에서 정의한다. -->
   <include file="_mycobot/robot.xml"/>
@@ -22,6 +22,9 @@
     </default>
     <default class="bench_frame">
       <geom type="box" contype="4" conaffinity="3" rgba=".22 .32 .37 1"/>
+    </default>
+    <default class="cell_floor">
+      <geom type="box" contype="4" conaffinity="3" size=".03625 .03625 .0025" rgba=".28 .35 .41 1"/>
     </default>
     <default class="camera_mount">
       <geom type="box" mass="0" contype="0" conaffinity="0" rgba=".22 .31 .40 1"/>
@@ -49,31 +52,29 @@
     </default>
   </default>
   <worldbody>
-    <light ambient=".19 .19 .19" pos=".5 -1.4 2.4" dir="-.3 .5 -1" diffuse=".88 .88 .88" directional="true"/>
-    <!-- 스탠드 로컬 원점은 렌즈 앞면 중심. 로컬 +x 쪽에 기둥을 둔다. -->
-    <body name="pickup_stand" childclass="camera_mount" pos="1.25 -0.2 1.488" euler="0 0 -0.128082843">
-      <geom name="pickup_plate" pos=".24 0 -2.388" size=".18 .18 .012"/>
-      <geom name="pickup_foot" pos=".24 0 -2.332" size=".058 .058 .044" rgba=".94 .48 .09 1"/>
-      <geom name="pickup_pole" pos=".24 0 -1.14" size=".029 .029 1.19" rgba=".59 .67 .74 1"/>
-      <geom name="pickup_bracket" pos=".16 0 .05" size=".115 .032 .022" rgba=".94 .48 .09 1"/>
-      <frame xyaxes="0 1 0 -0.793443970 0 0.608643300">
-        <geom name="pickup_housing" pos="0 0 .078" size=".066 .046 .048" rgba=".12 .19 .26 1"/>
-        <geom name="pickup_rim" type="cylinder" pos="0 0 .018" size=".038 .016" rgba=".78 .83 .88 1"/>
-        <geom name="pickup_lens" type="cylinder" pos="0 0 .004" size=".030 .004" rgba=".04 .34 .48 1"/>
-        <camera name="pickup_view" mode="fixed" fovy="11"/>
+    <light ambient=".18 .18 .18" pos=".5 -1.4 2.4" dir="-.48 -.12 -1" diffuse=".68 .68 .68" directional="true"/>
+    <!-- 렌즈 앞면에서 작업면까지 750 mm. 기둥은 바깥에 두고 상부 암만 작업대 위로 뻗는다. -->
+    <body name="pickup_stand" childclass="camera_mount" pos=".43 -.064 .738">
+      <geom name="pickup_plate" pos=".50 0 -1.638" size=".16 .16 .012"/>
+      <geom name="pickup_foot" pos=".50 0 -1.582" size=".058 .058 .044" rgba=".94 .48 .09 1"/>
+      <geom name="pickup_pole" pos=".50 0 -.770" size=".025 .025 .820" rgba=".59 .67 .74 1"/>
+      <geom name="pickup_bracket" pos=".26 0 .06" size=".27 .020 .015" rgba=".94 .48 .09 1"/>
+      <frame xyaxes="0 1 0 -.939692621 0 .342020143">
+        <geom name="pickup_housing" pos="0 0 .040" size=".038 .029 .024" rgba=".12 .19 .26 1"/>
+        <geom name="pickup_rim" type="cylinder" pos="0 0 .010" size=".020 .008" rgba=".78 .83 .88 1"/>
+        <geom name="pickup_lens" type="cylinder" pos="0 0 .002" size=".016 .002" rgba=".04 .34 .48 1"/>
+        <camera name="pickup_view" mode="fixed" fovy="41"/>
       </frame>
     </body>
-    <body name="packing_stand" childclass="camera_mount" pos="1.25 0.62 1.488" euler="0 0 0.334408106">
-      <geom name="packing_plate" pos=".24 0 -2.388" size=".18 .18 .012"/>
-      <geom name="packing_foot" pos=".24 0 -2.332" size=".058 .058 .044" rgba=".94 .48 .09 1"/>
-      <geom name="packing_pole" pos=".24 0 -1.14" size=".029 .029 1.19" rgba=".59 .67 .74 1"/>
-      <geom name="packing_bracket" pos=".16 0 .05" size=".115 .032 .022" rgba=".94 .48 .09 1"/>
-      <frame xyaxes="0 1 0 -0.752655117 0 0.658414972">
-        <geom name="packing_housing" pos="0 0 .078" size=".066 .046 .048" rgba=".12 .19 .26 1"/>
-        <geom name="packing_rim" type="cylinder" pos="0 0 .018" size=".038 .016" rgba=".78 .83 .88 1"/>
-        <geom name="packing_lens" type="cylinder" pos="0 0 .004" size=".030 .004" rgba=".04 .34 .48 1"/>
-        <camera name="packing_view" mode="fixed" fovy="11"/>
-      </frame>
+    <body name="packing_stand" childclass="camera_mount" pos=".06984411 .21046622 .738">
+      <geom name="packing_plate" pos="0 .74 -1.638" size=".16 .16 .012"/>
+      <geom name="packing_foot" pos="0 .74 -1.582" size=".058 .058 .044" rgba=".94 .48 .09 1"/>
+      <geom name="packing_pole" pos="0 .74 -.770" size=".025 .025 .820" rgba=".59 .67 .74 1"/>
+      <geom name="packing_bracket" pos="0 .37 .06" size=".020 .40 .015" rgba=".94 .48 .09 1"/>
+      <geom name="packing_housing" pos="0 0 .040" size=".038 .029 .024" rgba=".12 .19 .26 1"/>
+      <geom name="packing_rim" type="cylinder" pos="0 0 .010" size=".020 .008" rgba=".78 .83 .88 1"/>
+      <geom name="packing_lens" type="cylinder" pos="0 0 .002" size=".016 .002" rgba=".04 .34 .48 1"/>
+      <camera name="packing_view" mode="fixed" fovy="41"/>
     </body>
     <!-- [9] 격자 바닥. 월드 z = -0.912 m에 놓인 물리 평면. -->
     <geom name="ground" type="plane" pos="0 0 -.912" size="3 3 .05"
@@ -125,11 +126,11 @@
     <!-- [6] 정지한 컨베이어 벨트와 2×2 포장 상자. 벨트, 칸 바닥, 칸막이는 상자 로컬 좌표로 배치한다. -->
     <body name="packing_box" pos="0.06984411 0.21046622 -.012" quat=".7071067811865476 0 0 -.7071067811865476">
       <geom class="fixture" name="conveyor_belt" size=".100 .100 .010" pos="0 0 -.010" rgba=".22 .27 .32 1"/>
-      <geom class="fixture" name="cell_floor_1" size=".03625 .03625 .0025" pos="-.03625 -.03625 .0025"/>
-      <geom class="fixture" name="cell_floor_2" size=".03625 .03625 .0025" pos="-.03625 .03625 .0025"/>
-      <geom class="fixture" name="cell_floor_3" size=".03625 .03625 .0025" pos=".03625 -.03625 .0025"/>
+      <geom class="cell_floor" name="cell_floor_1" pos="-.03625 -.03625 .0025"/>
+      <geom class="cell_floor" name="cell_floor_2" pos="-.03625 .03625 .0025"/>
+      <geom class="cell_floor" name="cell_floor_3" pos=".03625 -.03625 .0025"/>
       <!-- [8] 병을 내려놓을 빈 칸의 바닥. pos는 상자 로컬 좌표다. -->
-      <geom class="fixture" name="target_cell_floor" size=".03625 .03625 .0025"
+      <geom class="cell_floor" name="target_cell_floor"
             pos=".03625 .03625 .0025"/>
       <site group="5" name="target_cell_center" pos=".035 .035 .005" size=".004" rgba=".15 .80 .38 1"/>
       <geom class="fixture" name="box_wall_x0" size=".0025 .0725 .020" pos="-.070 0 .025"/>

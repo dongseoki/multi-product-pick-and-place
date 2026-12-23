@@ -15,17 +15,19 @@ def add_wrist_camera(world: ET.Element) -> None:
     hand = world.find(".//body[@name='gripper_base']")
     if hand is None:
         raise RuntimeError("Missing gripper_base")
-    mount = ET.SubElement(hand, "frame", pos="0 .054 .055")
+    # 고정부 +Y가 손끝 방향이다. 렌즈를 뒤로 물리고 수직에서 25° 기울인다.
+    mount = ET.SubElement(hand, "frame", pos="0 .016 .112", euler=".436332313 0 0")
     for name, kind, pos, size, color in (
-        ("post", "box", "0 -.060 -.0035", ".008 .006 .0175", ".20 .28 .35"),
-        ("bracket", "box", "0 -.032 .016", ".008 .034 .003", ".95 .52 .10"),
+        ("post", "box", "0 -.025 .073", ".008 .005 .048", ".20 .28 .35"),
+        ("bracket", "box", "0 -.007 .123", ".009 .023 .003", ".95 .52 .10"),
         ("housing", "box", "0 0 .009", ".015 .012 .005", ".12 .19 .26"),
         ("rim", "cylinder", "0 0 .0025", ".008 .002", ".76 .81 .86"),
         ("lens", "cylinder", "0 0 .0005", ".006 .0005", ".04 .34 .48"),
     ):
-        ET.SubElement(mount, "geom", name=f"wrist_{name}", type=kind, pos=pos,
+        parent = hand if name in {"post", "bracket"} else mount
+        ET.SubElement(parent, "geom", name=f"wrist_{name}", type=kind, pos=pos,
                       size=size, rgba=color + " 1", mass="0", contype="0", conaffinity="0")
-    ET.SubElement(mount, "camera", name="wrist_view", mode="fixed", fovy="74")
+    ET.SubElement(mount, "camera", name="wrist_view", mode="fixed", fovy="50")
 
 
 def main() -> None:

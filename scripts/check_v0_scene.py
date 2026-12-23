@@ -187,7 +187,7 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     print(f"PASS: both platforms are 0.900 m high; base-aligned edges, center angle {angle:.3f}°")
 
 
-def robot_reach_bound(model: mujoco.MjModel) -> float:
+def robot_reach_bound(model: mujoco.MjModel, data: mujoco.MjData) -> float:
     # 링크와 형상까지의 거리 상한을 더하면 관절 각도와 무관한 도달 반경을 구할 수 있다.
     base = model.body("g_base").id
     offsets = {base: 0.0}
@@ -195,8 +195,16 @@ def robot_reach_bound(model: mujoco.MjModel) -> float:
         parent = model.body_parentid[body]
         if parent in offsets:
             offsets[body] = offsets[parent] + np.linalg.norm(model.body_pos[body])
-    reach = max(offsets[body] + np.linalg.norm(model.geom_pos[g]) + model.geom_rbound[g]
-                for g, body in enumerate(model.geom_bodyid) if body in offsets)
+    # 손목 플랜지와 카메라처럼 한 덩어리로 움직이는 링크는 실제 고정 거리를 쓴다.
+    reach = 0.0
+    for g, body in enumerate(model.geom_bodyid):
+        if body not in offsets:
+            continue
+        root = model.body_weldid[body]
+        if root == 0:
+            root = base
+        radius = np.linalg.norm(data.geom_xpos[g] - data.xpos[root]) + model.geom_rbound[g]
+        reach = max(reach, offsets[root] + radius)
     return reach
 
 
@@ -275,7 +283,7 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
     mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
     mujoco.mj_forward(model, data)
     check_floor_and_angle(model, data)
-    reach = robot_reach_bound(model)
+    reach = robot_reach_bound(model, data)
     check_observer(model, data, reach)
     check_cameras(model, data, reach)
 
@@ -360,7 +368,7 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
 
 
 def check_cameras(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> None:
-    """렌즈 앞면, 광축, 스탠드 바닥과 로봇의 수평 이격을 확인한다."""
+    """렌즈 앞면, 광축, 스탠드 바닥과 로봇의 3차원 이격을 확인한다."""
     require(model.ncam == 3, "Rebuild the v0 robot include with prepare_v0_robot.py")
     for name in ("pickup", "packing", "wrist"):
         camera = data.camera(f"{name}_view")
@@ -370,23 +378,31 @@ def check_cameras(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> N
         require(np.allclose(camera.xpos, front, atol=1e-8, rtol=0)
                 and np.allclose(camera.xmat.reshape(3, 3)[:, 2], axis),
                 f"{name}: lens and optical axis mismatch")
+        tilt = np.degrees(np.arccos(np.clip(axis[2], -1, 1)))
         if name == "wrist":
+            local_axis = data.body("gripper_base").xmat.reshape(3, 3).T @ axis
+            require(np.allclose(local_axis, [0, -sin(radians(25)), cos(radians(25))]),
+                    "Unexpected wrist tilt")
             require(model.cam_bodyid[camera.id] == model.body("gripper_base").id,
                     "Wrist camera must follow the rigid gripper base")
             continue
         plate = data.geom(f"{name}_plate")
         ground = data.geom("ground").xpos[2]
+        surface = "support" if name == "pickup" else "conveyor_belt"
+        top = data.geom(surface).xpos[2] + model.geom(surface).size[2]
         require(abs(plate.xpos[2] - model.geom_size[plate.id, 2] - ground) < 1e-8
-                and abs(camera.xpos[2] - ground - 2.4) < 1e-8,
+                and abs(camera.xpos[2] - top - 0.750) < 1e-8,
                 f"{name}: wrong mounting height")
-        # 월드 XY에서 각 형상의 경계 상자와 로봇 도달 구 사이 거리의 하한.
+        require(abs(tilt - (20 if name == "pickup" else 0)) < 1e-6
+                and 40 <= model.cam_fovy[camera.id] <= 60, f"{name}: wrong angle or FOV")
+        # 상부 암은 작업대 위에 있으므로 높이까지 포함해 도달 구와의 이격을 구한다.
         stand = model.body(f"{name}_stand").id
         clearance = np.inf
         for g in np.flatnonzero(model.geom_bodyid == stand):
-            offset = np.abs(data.geom_xpos[g, :2] - data.body("g_base").xpos[:2])
+            offset = np.abs(data.geom_xpos[g] - data.body("g_base").xpos)
             extent = model.geom_rbound[g]
             if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
-                extent = box_geom_xy_half_extent(model, data, g)
+                extent = np.abs(data.geom_xmat[g].reshape(3, 3)) @ model.geom_size[g]
             clearance = min(clearance, np.linalg.norm(np.maximum(offset - extent, 0)) - reach)
         require(clearance > 0, f"{name}: stand inside robot envelope")
         print(f"PASS: {name} stand clearance >= {clearance:.3f} m")
@@ -401,6 +417,66 @@ def work_options() -> mujoco.MjvOption:
     options.sitegroup[:] = 0
     options.geomgroup[5] = 0
     return options
+
+
+def check_visibility(model: mujoco.MjModel) -> None:
+    """대기 시 작업면 표본의 투영과 첫 교차 형상을 독립 검사한다."""
+    from itertools import product
+
+    data = mujoco.MjData(model)
+    groups = work_options().geomgroup.copy()
+    hit = np.empty(1, dtype=np.int32)
+
+    def reset() -> None:
+        mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
+        mujoco.mj_forward(model, data)
+
+    def fraction(view: str, geom: str, offsets: np.ndarray) -> float:
+        cam = data.camera(view)
+        surface = data.geom(geom)
+        center = surface.xpos.copy()
+        center[2] += model.geom_size[surface.id, 1 if geom == "bottle_cap" else 2]
+        rays = center + offsets - cam.xpos
+        local = rays @ cam.xmat.reshape(3, 3)
+        half_height = -local[:, 2] * np.tan(radians(model.cam_fovy[cam.id]) / 2)
+        require(np.all(np.abs(local[:, :2]) <= half_height[:, None] * [16 / 9, 1]),
+                f"{view}: {geom} outside FHD frame")
+        visible = []
+        for ray in rays:
+            direction = ray / np.linalg.norm(ray)
+            # 렌즈 표면 자체와 교차하지 않도록 앞쪽 1 mm에서 시작한다.
+            mujoco.mj_ray(model, data, cam.xpos + .001 * direction, direction,
+                          groups, 1, -1, hit)
+            visible.append(hit[0] == surface.id)
+        require(visible[len(visible) // 2], f"{view}: {geom} center occluded")
+        return float(np.mean(visible))
+
+    reset()
+    bounds, _ = placement_xy_bounds(model, data)
+    cap = np.array([(x, y, 0) for x, y in product(range(-14, 15), repeat=2)
+                    if x * x + y * y < 15**2]) / 1000
+    positions = [bounds.mean(axis=0), *product(*bounds.T)]
+    for camera in ("pickup_view", "wrist_view"):
+        scores = []
+        for xy in positions:
+            data.joint("bottle_free").qpos[:2] = xy
+            mujoco.mj_forward(model, data)
+            scores.append(fraction(camera, "bottle_cap", cap))
+        print(f"PASS: {camera} cap center and corners, visible samples {min(scores):.1%}–{max(scores):.1%}")
+
+    floor = np.array([(x, y, 0) for x, y in product(range(-30, 31, 2), repeat=2)]) / 1000
+    for index in range(4):
+        reset()
+        geom = "target_cell_floor"
+        if index:
+            # 진단용 데이터에서만 기존 병 한 개를 원래 빈 칸으로 옮긴다.
+            joint = model.body(f"bottle_placed_{index}").jntadr[0]
+            start = model.jnt_qposadr[joint]
+            data.qpos[start:start + 2] = data.site("target_cell_center").xpos[:2]
+            mujoco.mj_forward(model, data)
+            geom = f"cell_floor_{index}"
+        score = fraction("packing_view", geom, floor)
+        print(f"PASS: {geom} center visible, visible samples {score:.1%}")
 
 
 def capture_views(directory: Path) -> None:
@@ -422,28 +498,40 @@ def capture_views(directory: Path) -> None:
         hand = data.body("gripper_base")
         rotation = hand.xmat.reshape(3, 3)
         camera = data.camera("wrist_view")
-        require(np.allclose(camera.xpos, hand.xpos + rotation @ model.camera("wrist_view").pos)
-                and np.allclose(camera.xmat, hand.xmat, atol=1e-7),
+        local = model.camera("wrist_view")
+        mount = np.empty(9)
+        mujoco.mju_quat2Mat(mount, local.quat)
+        require(np.allclose(camera.xpos, hand.xpos + rotation @ local.pos)
+                and np.allclose(camera.xmat.reshape(3, 3), rotation @ mount.reshape(3, 3), atol=1e-7),
                 f"{phase}: wrist camera moved relative to mount")
 
     check_layout(SCENE, collect)
     print(f"PASS: wrist camera tracked gripper_base at {checked} poses")
     model = mujoco.MjModel.from_xml_path(str(SCENE))
     data = mujoco.MjData(model)
+    check_visibility(model)
     views = {"standby": ("pickup", "packing", "wrist"), "approach": ("pickup", "wrist"),
              "grasp": ("pickup", "wrist"), "descent": ("packing", "wrist")}
-    with mujoco.Renderer(model, width=1000, height=750) as renderer:
+    with mujoco.Renderer(model, width=1920, height=1080) as renderer:
         for pose, names in views.items():
             data.qpos[:] = poses[pose]
             mujoco.mj_forward(model, data)
+            if pose == "grasp":
+                for part in ("cap", "neck"):
+                    target = data.geom(f"bottle_{part}").xpos.copy()
+                    if part == "cap":
+                        target[2] += model.geom("bottle_cap").size[1]
+                    distance = np.linalg.norm(data.camera("wrist_view").xpos - target)
+                    require(.100 <= distance <= .150, f"Wrist distance out of range: {part}")
+                    print(f"PASS: wrist to {part} at grasp {distance * 1000:.1f} mm")
             for name in names:
                 renderer.update_scene(data, camera=f"{name}_view", scene_option=work_options())
                 suffix = "view" if pose == "standby" else pose
                 save_png(directory / f"scene-v0-{name}-{suffix}.png", renderer.render())
             if pose == "standby":
                 camera = mujoco.MjvCamera()
-                camera.lookat[:] = data.body("gripper_base").xpos + [.032, 0, .016]
-                camera.distance, camera.azimuth, camera.elevation = .24, 145, 14
+                camera.lookat[:] = data.body("gripper_base").xpos + [.012, 0, .043]
+                camera.distance, camera.azimuth, camera.elevation = .32, 115, 12
                 renderer.update_scene(data, camera=camera, scene_option=work_options())
                 save_png(directory / "scene-v0-wrist-mount.png", renderer.render())
 
