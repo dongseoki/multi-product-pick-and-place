@@ -1,10 +1,12 @@
 # D07 장면 구성표 — 병목 파지 장면 v0
 
-> D07 · 작성 이동석(시뮬레이션) · 검토 이동석(PM) · 상태 작성 · v0.2
+> D07 · 작성 이동석(시뮬레이션) · 검토 이동석(PM) · 상태 작성 · v0.3
 >
 > 아래 수치는 장면 v0의 시뮬레이션 가정값이다. 길이는 m, 질량은 kg로 적는다.
 
 ## 그림으로 보는 장면 v0
+
+카메라 추가 전의 번호 안내도다. 현재 장착 상태는 [RGB 카메라 설치](#rgb-카메라-설치)에서 확인한다.
 
 ![MuJoCo 전체 장면과 작업면 확대에 번호 1~9를 표시한 XML 안내 그림](scene-v0-guide.png)
 
@@ -26,16 +28,23 @@
 
 제조사 모델의 출처, 병과 칸의 충돌 형상, 파지 시험 및 접근 경로 검사 결과는 [병목 파지 모델 검토 및 시험 기록](scene-model-notes.md)에 정리했다.
 
-## 관찰용 고정 카메라
+<a id="관찰용-고정-카메라"></a>
 
-두 카메라는 월드 `x = 1.25 m` 쪽의 같은 벽면에서 바닥 기준 2.40 m 높이에 있다. 아래 위치는 MuJoCo 월드 좌표 `(x, y, z)`이며, 내려다보는 각도는 수평선 기준이다.
+## RGB 카메라 설치
 
-| 이름 | 위치 (m) | 방향·세로 화각 | 관찰 대상과 확인 그림 |
+![바닥 고정판에서 카메라까지 두 스탠드가 보이는 검증 전경](scene-v0-overview.png)
+
+[장면 XML](../scenes/v0.xml)의 각 스탠드는 바닥 고정판, 기둥, 주황색 브래킷, 본체와 렌즈로 구성한다. 바닥 z = −0.912 m에서 광학 중심까지 2.400 m다. 투입부는 손가락이 뚜껑을 가리는 면적을 줄이고 배치부는 빈 칸 바닥이 보이도록 위치를 조정했다. 고정 카메라의 각도는 수평 기준이며 세 시점 모두 렌즈 앞면 중심에서 로컬 −Z 방향을 본다.
+
+| 시점 | 광학 중심 (m) | 방향 · 세로 화각 | 대기 RGB |
 | --- | --- | --- | --- |
-| `pickup_view` | `(1.25, −1.80, 1.488)` | 투입부를 약 33.5° 내려다봄 · 60° | [대상 병과 그리퍼](scene-v0-pickup-view.png) |
-| `packing_view` | `(1.25, 1.15, 1.488)` | 목표 칸을 약 42.6° 내려다봄 · 60° | [기존 병 세 개와 빈 칸](scene-v0-packing-view.png) |
+| `pickup_view` | 월드 (1.25, −0.20, 1.488) | 하향 52.5° · 11° | [투입 병](scene-v0-pickup-view.png) |
+| `packing_view` | 월드 (1.25, 0.62, 1.488) | 하향 48.8° · 11° | [박스와 빈 칸](scene-v0-packing-view.png) |
+| `wrist_view` | `gripper_base` 기준 (0, 0.054, 0.055) | 손끝 사이를 향한 로컬 −Z · 74° | [병 뚜껑과 손가락](scene-v0-wrist-view.png) |
 
-확인 그림은 각 카메라에서 대기 자세를 캡처한 1000 × 750 px 영상이다. 관찰·녹화에 사용한다. [카메라 정의](../scenes/v0.xml#L48-L54) · [센서 설계서](sensors.md)
+![그리퍼 고정부에서 뻗은 브래킷과 아래를 향하는 손목 렌즈](scene-v0-wrist-mount.png)
+
+[생성 스크립트](../scripts/prepare_v0_robot.py)가 손목 카메라를 그리퍼 고정부에 부착한다. 모든 장착물은 질량 0, 충돌 비활성인 시각 형상이다. 기준 경로 675개 자세에서 손목 시점이 고정부를 추종하는지 검사했다. 로봇의 보수적 도달 범위와 스탠드의 수평 이격 하한은 투입부 약 0.599 m, 배치부 약 0.702 m다. [자세별 작업 영상과 가림](sensors.md#설치와-작업-영상) · [BOM](bom.md)
 
 ## v0 기준 배치
 
@@ -59,15 +68,19 @@
 
 ## 장면 v0 실행과 확인
 
-저장소 루트에서 처음에만 제조사 고정 버전의 로봇 파일을 내려받아 MuJoCo 형식으로 변환한다. 생성된 `scenes/_mycobot/`은 Git에 포함하지 않는다. 이후에는 네트워크 없이 [장면 v0 MJCF](../scenes/v0.xml)를 검사할 수 있다.
+저장소 루트에서 최초 실행 시 또는 생성 스크립트 변경 후 제조사 고정 버전의 로봇 파일을 내려받아 MuJoCo 형식으로 변환한다. 생성된 `scenes/_mycobot/`은 Git에 포함하지 않는다. 이후에는 네트워크 없이 [장면 v0 MJCF](../scenes/v0.xml)를 검사할 수 있다.
 
 ```bash
 uv run --locked --with trimesh==5.2.2 --with pycollada==0.9.3 \
   python scripts/prepare_v0_robot.py
 uv run --locked python scripts/check_v0_scene.py
+MUJOCO_GL=egl uv run --locked python scripts/check_v0_scene.py --camera-views docs \
+  --overview --screenshot docs/scene-v0-overview.png
 ```
 
-마지막 명령에 `--viewer`를 붙이면 대기 자세에서 전체 장면이 보이는 MuJoCo 뷰어가 열린다. `--overview --screenshot docs/scene-v0-overview.png`를 붙이면 1초 대기 후의 전체 화면을 저장한다. `--screenshot`만 사용하면 작업면을 가까이서 촬영하고, `--top-down`을 붙이면 수직 상공에서 촬영한다.
+`--camera-views`는 지정한 폴더에 대기·접근·파지·하강 작업 영상 9장과 손목 근접도를 저장한다. 작업 영상에서 모든 site와 투입 구역 표시를 숨기고 네 칸의 바닥색을 통일했다. EGL이 없는 데스크톱에서는 `MUJOCO_GL=egl`을 생략할 수 있다.
+
+장면 검사 명령에 `--viewer`를 붙이면 대기 자세에서 전체 장면이 보이는 MuJoCo 뷰어가 열린다. `--overview --screenshot docs/scene-v0-overview.png`를 붙이면 1초 대기 후의 전체 화면을 저장한다. `--screenshot`만 사용하면 작업면을 가까이서 촬영하고, `--top-down`을 붙이면 수직 상공에서 촬영한다.
 
 병목의 노란 원판 네 개와 빈 칸 바닥의 초록 점은 측정용 마커다. 장면 검사 명령은 터미널에 대기 자세 기준으로 다섯 마커의 월드 좌표 `(x, y, z)`를 m 단위로 출력한다. 병목 마커는 각 병에, 빈 칸 마커는 박스에 붙어 함께 움직인다.
 
@@ -86,9 +99,7 @@ PASS: standby held for 1.000 s; max bottle drift 0.115 mm
 PASS: only bottle-base support contacts; all 4 bottles supported after settling
 ```
 
-![장면 v0: 작업대와 로봇 작업 구역을 바라보는 관찰 작업자 전신](scene-v0-overview.png)
-
-[작업면 확대: 투입 병 1개와 마지막 칸이 비어 있는 2×2 박스](scene-v0.png) · [위에서 본 장면: 로봇 베이스와 투입대·벨트 모서리 정렬](scene-v0-top.png)
+카메라 추가 전 참고 그림 · [작업면 확대: 투입 병 1개와 마지막 칸이 비어 있는 2×2 박스](scene-v0.png) · [위에서 본 장면: 로봇 베이스와 투입대·벨트 모서리 정렬](scene-v0-top.png)
 
 ## 검증 기준
 

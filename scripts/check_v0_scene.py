@@ -121,6 +121,9 @@ def build_scene_with_goals(path: Path) -> tuple[mujoco.MjSpec, dict[str, np.ndar
             color = (0.05, 0.72, 1, 0.28) if name in GOAL_NAMES[:3] else (0.76, 0.30, 1, 0.28)
             spec.worldbody.add_site(name=f"{name}_range", type=mujoco.mjtGeom.mjGEOM_BOX,
                                     pos=(x, y, point[2]), size=(half_x, half_y, 0.0004), rgba=color)
+    # 검증용 모델에서만 기본 뷰어에 측정 마커를 보인다.
+    for site in spec.sites:
+        site.group = 0
     return spec, goal_bounds
 
 
@@ -184,7 +187,20 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     print(f"PASS: both platforms are 0.900 m high; base-aligned edges, center angle {angle:.3f}°")
 
 
-def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
+def robot_reach_bound(model: mujoco.MjModel) -> float:
+    # 링크와 형상까지의 거리 상한을 더하면 관절 각도와 무관한 도달 반경을 구할 수 있다.
+    base = model.body("g_base").id
+    offsets = {base: 0.0}
+    for body in range(base + 1, model.nbody):
+        parent = model.body_parentid[body]
+        if parent in offsets:
+            offsets[body] = offsets[parent] + np.linalg.norm(model.body_pos[body])
+    reach = max(offsets[body] + np.linalg.norm(model.geom_pos[g]) + model.geom_rbound[g]
+                for g, body in enumerate(model.geom_bodyid) if body in offsets)
+    return reach
+
+
+def check_observer(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> None:
     """관찰자의 고정 상태, 충돌 설정, 크기와 로봇 이격거리를 검사한다.
 
     관찰자는 바닥에 서 있는 높이 1.720 m의 고정 물체다. 수평 반경
@@ -194,6 +210,7 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     Args:
         model: 관찰자와 로봇의 바디 계층 및 형상 정보가 포함된 MuJoCo 모델.
         data: 현재 자세의 월드 좌표와 회전 행렬이 계산된 시뮬레이션 데이터.
+        reach: 로봇 형상을 포함한 도달 반경 상한(m).
 
     Raises:
         RuntimeError: 관찰자의 고정 상태, 충돌 설정, 치수 또는 이격 조건이 어긋난 경우.
@@ -213,15 +230,8 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     require(abs(data.geom_xpos[head, 2] + model.geom_size[head, 2] - floor_z - 1.720) < 1e-7,
             "Observer must be 1.720 m tall")
 
-    # 링크와 형상까지의 거리 상한을 더하면 관절 각도와 무관한 도달 반경을 구할 수 있다.
     base = model.body("g_base").id
-    offsets = {base: 0.0}
-    for body in range(base + 1, model.nbody):
-        parent = model.body_parentid[body]
-        if parent in offsets:
-            offsets[body] = offsets[parent] + np.linalg.norm(model.body_pos[body])
-    reach = max(offsets[body] + np.linalg.norm(model.geom_pos[g]) + model.geom_rbound[g]
-                for g, body in enumerate(model.geom_bodyid) if body in offsets)
+
     def horizontal_bound(g: int) -> float:
         """형상 중심에서 수평 방향으로 뻗는 최대 거리의 상한을 구한다.
 
@@ -265,7 +275,9 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
     mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
     mujoco.mj_forward(model, data)
     check_floor_and_angle(model, data)
-    check_observer(model, data)
+    reach = robot_reach_bound(model)
+    check_observer(model, data, reach)
+    check_cameras(model, data, reach)
 
     bottles = {
         model.body(i).name for i in range(model.nbody) if model.body(i).name.startswith("bottle_")
@@ -347,6 +359,95 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
     return data
 
 
+def check_cameras(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> None:
+    """렌즈 앞면, 광축, 스탠드 바닥과 로봇의 수평 이격을 확인한다."""
+    require(model.ncam == 3, "Rebuild the v0 robot include with prepare_v0_robot.py")
+    for name in ("pickup", "packing", "wrist"):
+        camera = data.camera(f"{name}_view")
+        lens = data.geom(f"{name}_lens")
+        axis = lens.xmat.reshape(3, 3)[:, 2]
+        front = lens.xpos - model.geom_size[lens.id, 1] * axis
+        require(np.allclose(camera.xpos, front, atol=1e-8, rtol=0)
+                and np.allclose(camera.xmat.reshape(3, 3)[:, 2], axis),
+                f"{name}: lens and optical axis mismatch")
+        if name == "wrist":
+            require(model.cam_bodyid[camera.id] == model.body("gripper_base").id,
+                    "Wrist camera must follow the rigid gripper base")
+            continue
+        plate = data.geom(f"{name}_plate")
+        ground = data.geom("ground").xpos[2]
+        require(abs(plate.xpos[2] - model.geom_size[plate.id, 2] - ground) < 1e-8
+                and abs(camera.xpos[2] - ground - 2.4) < 1e-8,
+                f"{name}: wrong mounting height")
+        # 월드 XY에서 각 형상의 경계 상자와 로봇 도달 구 사이 거리의 하한.
+        stand = model.body(f"{name}_stand").id
+        clearance = np.inf
+        for g in np.flatnonzero(model.geom_bodyid == stand):
+            offset = np.abs(data.geom_xpos[g, :2] - data.body("g_base").xpos[:2])
+            extent = model.geom_rbound[g]
+            if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+                extent = box_geom_xy_half_extent(model, data, g)
+            clearance = min(clearance, np.linalg.norm(np.maximum(offset - extent, 0)) - reach)
+        require(clearance > 0, f"{name}: stand inside robot envelope")
+        print(f"PASS: {name} stand clearance >= {clearance:.3f} m")
+    for i in range(1, 4):
+        require(np.array_equal(model.geom(f"cell_floor_{i}").rgba, model.geom("target_cell_floor").rgba),
+                "Cell floors must have identical colors")
+
+
+def work_options() -> mujoco.MjvOption:
+    """작업 RGB에서는 측정·목표 site와 투입 구역 표시를 모두 숨긴다."""
+    options = mujoco.MjvOption()
+    options.sitegroup[:] = 0
+    options.geomgroup[5] = 0
+    return options
+
+
+def capture_views(directory: Path) -> None:
+    """기준 경로의 자세를 재사용해 RGB와 손목 설치 근접도를 저장한다."""
+    from check_v0_layout import check_layout
+
+    directory.mkdir(parents=True, exist_ok=True)
+    poses = {}
+    checked = 0
+    phases = {"standby": "standby", "pickup approach": "approach",
+              "close": "grasp", "placement descent": "descent"}
+
+    def collect(phase, model, data, _joint_ids):
+        nonlocal checked
+        checked += 1
+        # 각 구간의 마지막 자세를 사용한다. 손가락은 개폐해도 카메라가 움직이지 않는다.
+        if phase in phases:
+            poses[phases[phase]] = data.qpos.copy()
+        hand = data.body("gripper_base")
+        rotation = hand.xmat.reshape(3, 3)
+        camera = data.camera("wrist_view")
+        require(np.allclose(camera.xpos, hand.xpos + rotation @ model.camera("wrist_view").pos)
+                and np.allclose(camera.xmat, hand.xmat, atol=1e-7),
+                f"{phase}: wrist camera moved relative to mount")
+
+    check_layout(SCENE, collect)
+    print(f"PASS: wrist camera tracked gripper_base at {checked} poses")
+    model = mujoco.MjModel.from_xml_path(str(SCENE))
+    data = mujoco.MjData(model)
+    views = {"standby": ("pickup", "packing", "wrist"), "approach": ("pickup", "wrist"),
+             "grasp": ("pickup", "wrist"), "descent": ("packing", "wrist")}
+    with mujoco.Renderer(model, width=1000, height=750) as renderer:
+        for pose, names in views.items():
+            data.qpos[:] = poses[pose]
+            mujoco.mj_forward(model, data)
+            for name in names:
+                renderer.update_scene(data, camera=f"{name}_view", scene_option=work_options())
+                suffix = "view" if pose == "standby" else pose
+                save_png(directory / f"scene-v0-{name}-{suffix}.png", renderer.render())
+            if pose == "standby":
+                camera = mujoco.MjvCamera()
+                camera.lookat[:] = data.body("gripper_base").xpos + [.032, 0, .016]
+                camera.distance, camera.azimuth, camera.elevation = .24, 145, 14
+                renderer.update_scene(data, camera=camera, scene_option=work_options())
+                save_png(directory / "scene-v0-wrist-mount.png", renderer.render())
+
+
 def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_down: bool, overview: bool) -> None:
     """지정한 시점에서 장면을 렌더링해 1000×750 RGB PNG로 저장한다.
 
@@ -368,8 +469,16 @@ def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_do
         camera.orthographic = top_down
     width, height = 1000, 750
     with mujoco.Renderer(model, width=width, height=height) as renderer:
-        renderer.update_scene(data, camera=camera)
+        debug = mujoco.MjvOption()
+        debug.geomgroup[5] = 1
+        renderer.update_scene(data, camera=camera, scene_option=debug)
         rgb = renderer.render()
+
+    save_png(path, rgb)
+
+
+def save_png(path: Path, rgb: np.ndarray) -> None:
+    height, width, _ = rgb.shape
 
     def chunk(tag: bytes, payload: bytes) -> bytes:
         """데이터 길이, 유형, 본문, CRC를 순서대로 붙여 PNG 청크를 만든다.
@@ -404,6 +513,8 @@ def main() -> None:
     """
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--screenshot", type=Path, help="write a PNG of the settled scene")
+    parser.add_argument("--camera-views", type=Path, metavar="DIR",
+                        help="save unmarked RGB images and a wrist close-up at path poses")
     view = parser.add_mutually_exclusive_group()
     view.add_argument("--top-down", action="store_true", help="render the screenshot from directly above")
     view.add_argument("--overview", action="store_true", help="include the entire workbench and observer")
@@ -414,6 +525,8 @@ def main() -> None:
     spec, goal_bounds = build_scene_with_goals(SCENE)
     model = spec.compile()
     data = check_scene(model)
+    if args.camera_views:
+        capture_views(args.camera_views)
     if args.screenshot:
         screenshot(model, data, args.screenshot, top_down=args.top_down, overview=args.overview)
 

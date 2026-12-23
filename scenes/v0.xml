@@ -2,9 +2,11 @@
   <!-- 장면 안내 그림의 번호는 docs/scene-v0-guide.png와 대응한다. -->
   <compiler angle="radian"/>
   <option timestep="0.001" integrator="implicitfast" iterations="80" cone="elliptic"/>
-  <statistic center="-.39 .10 -.05" extent="1.68"/>
+  <statistic center=".28 .15 .31" extent="2.95"/>
   <visual>
-    <global azimuth="75" elevation="-13" offwidth="1000" offheight="750"/>
+    <quality shadowsize="4096"/>
+    <map znear=".003"/>
+    <global azimuth="58" elevation="-17" offwidth="1000" offheight="750"/>
   </visual>
   <!-- [3] 로봇팔·그리퍼. 링크, 관절, 액추에이터는 포함 파일에서 정의한다. -->
   <include file="_mycobot/robot.xml"/>
@@ -21,6 +23,9 @@
     <default class="bench_frame">
       <geom type="box" contype="4" conaffinity="3" rgba=".22 .32 .37 1"/>
     </default>
+    <default class="camera_mount">
+      <geom type="box" mass="0" contype="0" conaffinity="0" rgba=".22 .31 .40 1"/>
+    </default>
     <default class="observer">
       <geom contype="0" conaffinity="0" rgba=".18 .25 .32 1"/>
     </default>
@@ -36,7 +41,7 @@
       <default class="bottle_neck">
         <geom size=".012 .010" pos="0 0 .130" mass=".020" rgba=".27 .68 .46 1"/>
         <!-- 병목과 같은 중심에서 바깥으로 돌출되어 보이는 측정 마커. -->
-        <site type="cylinder" size=".018 .0015" pos="0 0 .130" rgba="1 .82 .15 .9"/>
+        <site group="5" type="cylinder" size=".018 .0015" pos="0 0 .130" rgba="1 .82 .15 .9"/>
       </default>
       <default class="bottle_cap">
         <geom size=".015 .005" pos="0 0 .145" mass=".010" rgba=".82 .28 .22 1"/>
@@ -44,14 +49,32 @@
     </default>
   </default>
   <worldbody>
-    <light pos=".5 -1.4 2.4" dir="-.3 .5 -1" diffuse=".88 .88 .88" directional="true"/>
-    <!-- 작업 관찰용 고정 카메라. 같은 벽면(x = 1.25 m)에 바닥 기준 2.4 m 높이로 설치한다. -->
-    <!-- 투입부를 약 33.5도 내려다본다. -->
-    <camera name="pickup_view" mode="fixed" pos="1.25 -1.8 1.488" fovy="60"
-            xyaxes=".85513275 .51840909 0 -.28640039 .47242681 .83353928"/>
-    <!-- 빈 칸을 약 42.6도 내려다본다. -->
-    <camera name="packing_view" mode="fixed" pos="1.25 1.15 1.488" fovy="60"
-            xyaxes="-.65100973 .75906939 0 -.51398264 -.44081306 .73587071"/>
+    <light ambient=".19 .19 .19" pos=".5 -1.4 2.4" dir="-.3 .5 -1" diffuse=".88 .88 .88" directional="true"/>
+    <!-- 스탠드 로컬 원점은 렌즈 앞면 중심. 로컬 +x 쪽에 기둥을 둔다. -->
+    <body name="pickup_stand" childclass="camera_mount" pos="1.25 -0.2 1.488" euler="0 0 -0.128082843">
+      <geom name="pickup_plate" pos=".24 0 -2.388" size=".18 .18 .012"/>
+      <geom name="pickup_foot" pos=".24 0 -2.332" size=".058 .058 .044" rgba=".94 .48 .09 1"/>
+      <geom name="pickup_pole" pos=".24 0 -1.14" size=".029 .029 1.19" rgba=".59 .67 .74 1"/>
+      <geom name="pickup_bracket" pos=".16 0 .05" size=".115 .032 .022" rgba=".94 .48 .09 1"/>
+      <frame xyaxes="0 1 0 -0.793443970 0 0.608643300">
+        <geom name="pickup_housing" pos="0 0 .078" size=".066 .046 .048" rgba=".12 .19 .26 1"/>
+        <geom name="pickup_rim" type="cylinder" pos="0 0 .018" size=".038 .016" rgba=".78 .83 .88 1"/>
+        <geom name="pickup_lens" type="cylinder" pos="0 0 .004" size=".030 .004" rgba=".04 .34 .48 1"/>
+        <camera name="pickup_view" mode="fixed" fovy="11"/>
+      </frame>
+    </body>
+    <body name="packing_stand" childclass="camera_mount" pos="1.25 0.62 1.488" euler="0 0 0.334408106">
+      <geom name="packing_plate" pos=".24 0 -2.388" size=".18 .18 .012"/>
+      <geom name="packing_foot" pos=".24 0 -2.332" size=".058 .058 .044" rgba=".94 .48 .09 1"/>
+      <geom name="packing_pole" pos=".24 0 -1.14" size=".029 .029 1.19" rgba=".59 .67 .74 1"/>
+      <geom name="packing_bracket" pos=".16 0 .05" size=".115 .032 .022" rgba=".94 .48 .09 1"/>
+      <frame xyaxes="0 1 0 -0.752655117 0 0.658414972">
+        <geom name="packing_housing" pos="0 0 .078" size=".066 .046 .048" rgba=".12 .19 .26 1"/>
+        <geom name="packing_rim" type="cylinder" pos="0 0 .018" size=".038 .016" rgba=".78 .83 .88 1"/>
+        <geom name="packing_lens" type="cylinder" pos="0 0 .004" size=".030 .004" rgba=".04 .34 .48 1"/>
+        <camera name="packing_view" mode="fixed" fovy="11"/>
+      </frame>
+    </body>
     <!-- [9] 격자 바닥. 월드 z = -0.912 m에 놓인 물리 평면. -->
     <geom name="ground" type="plane" pos="0 0 -.912" size="3 3 .05"
           material="grid" contype="4" conaffinity="2"/>
@@ -87,7 +110,7 @@
     </body>
     <!-- [4] 투입대. support가 병을 받치고 pickup_zone은 파란 투입 구역을 표시한다. -->
     <geom class="fixture" name="support" size=".035 .035 .010" pos=".19399984 -.06437967 -.022"/>
-    <geom name="pickup_zone" type="box" size=".040 .040 .0005" pos=".19399984 -.06437967 -.013"
+    <geom name="pickup_zone" group="5" type="box" size=".040 .040 .0005" pos=".19399984 -.06437967 -.013"
           contype="0" conaffinity="0" rgba=".24 .56 .68 1"/>
     <!-- [5] 로봇이 집을 병 1개. freejoint로 접촉이나 중력에 따라 움직인다. -->
     <body name="bottle_target" pos=".19399984 -.06437967 -.012">
@@ -105,10 +128,10 @@
       <geom class="fixture" name="cell_floor_1" size=".03625 .03625 .0025" pos="-.03625 -.03625 .0025"/>
       <geom class="fixture" name="cell_floor_2" size=".03625 .03625 .0025" pos="-.03625 .03625 .0025"/>
       <geom class="fixture" name="cell_floor_3" size=".03625 .03625 .0025" pos=".03625 -.03625 .0025"/>
-      <!-- [8] 병을 내려놓을 빈 칸의 초록색 바닥. pos는 상자 로컬 좌표다. -->
+      <!-- [8] 병을 내려놓을 빈 칸의 바닥. pos는 상자 로컬 좌표다. -->
       <geom class="fixture" name="target_cell_floor" size=".03625 .03625 .0025"
-            pos=".03625 .03625 .0025" rgba=".45 .68 .57 1"/>
-      <site name="target_cell_center" pos=".035 .035 .005" size=".004" rgba=".15 .80 .38 1"/>
+            pos=".03625 .03625 .0025"/>
+      <site group="5" name="target_cell_center" pos=".035 .035 .005" size=".004" rgba=".15 .80 .38 1"/>
       <geom class="fixture" name="box_wall_x0" size=".0025 .0725 .020" pos="-.070 0 .025"/>
       <geom class="fixture" name="box_wall_x1" size=".0025 .0725 .020" pos="0 0 .025"/>
       <geom class="fixture" name="box_wall_x2" size=".0025 .0725 .020" pos=".070 0 .025"/>

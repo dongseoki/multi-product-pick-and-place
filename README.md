@@ -94,8 +94,8 @@ fi
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 센서 설계서 | `docs/sensors.md` | [센서 설계서](docs/sensors.md) |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 부품 목록(BOM) | `docs/bom.md` | [부품 목록](docs/bom.md) |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 확인 그림 | 파일명 미지정 | [토크 그래프](docs/v0-static-torque.png) · [투입부](docs/scene-v0-pickup-view.png) · [배치부](docs/scene-v0-packing-view.png) |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | 모터·센서를 반영한 MuJoCo 모델 갱신 | `models/` | [장면 v0](scenes/v0.xml)의 내장 액추에이터와 관찰용 카메라 구성 사용 |
-| 팀프로젝트 7일차 구동·센서·BOM.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [관찰용 고정 카메라](docs/scene.md#관찰용-고정-카메라) |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | 모터·센서를 반영한 MuJoCo 모델 갱신 | `models/` | [장면 v0](scenes/v0.xml)의 내장 액추에이터와 RGB 카메라 3대 사용 |
+| 팀프로젝트 7일차 구동·센서·BOM.pdf | D07 장면 구성표 갱신 | `docs/scene.md` | [RGB 카메라 설치](docs/scene.md#rgb-카메라-설치) |
 | 팀프로젝트 7일차 구동·센서·BOM.pdf | 산출물 목록 갱신 | `docs/register.md` | [7일차 산출물 목록](docs/register.md#7일차-산출물) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 동작 설계서 | `docs/behavior.md` | [동작 설계서](docs/behavior.md) |
 | 팀프로젝트 8일차 동작 설계와 위험성 평가.pdf | 위험성 평가서 (D08 안전 개념 갱신) | `docs/risk.md` | [위험성 평가서](docs/risk.md) |

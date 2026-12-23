@@ -47,11 +47,11 @@
 | 산출물 | 저장소 경로 | 상태 |
 | --- | --- | --- |
 | 구동·전기 설계서 | [drive.md](drive.md) | 작성. 대표 자세의 정적 토크, J2 검산, 본체·그리퍼 및 전원 구성을 기록했다. |
-| 센서 설계서 | [sensors.md](sensors.md) | 작성. v0의 제어·시험 관측, 관찰용 카메라 사양, 실물 적용안을 기록했다. |
+| 센서 설계서 | [sensors.md](sensors.md) | 작성. v0의 제어·시험 관측, RGB 카메라 사양, 자세별 가림을 기록했다. |
 | 부품 목록(BOM) | [bom.md](bom.md) | 작성. 부품 사양·수량과 MuJoCo 모델의 대응을 기록했다. |
-| 확인 그림 | [정적 토크 그래프](v0-static-torque.png) · [투입부 카메라](scene-v0-pickup-view.png) · [배치부 카메라](scene-v0-packing-view.png) | 작성. 두 카메라를 각각 선택해 1000 × 750 px로 렌더링했고, 기존 캡처와 픽셀 단위로 일치했다. |
-| D07 장면 구성표 | [scene.md](scene.md#관찰용-고정-카메라) | 작성 v0.2. 두 카메라의 위치·방향·화각과 확인 그림을 연결했다. |
-| MuJoCo 모델 | [scenes/v0.xml](../scenes/v0.xml) | MuJoCo 4.1.0에서 장면 로드와 대기 1초 안정성 검사를 통과했다. 카메라 `pickup_view`, `packing_view`를 확인했다. |
+| 확인 그림 | [정적 토크 그래프](v0-static-torque.png) · [투입부 카메라](scene-v0-pickup-view.png) · [배치부 카메라](scene-v0-packing-view.png) | [손목과 고정 시점의 자세별 RGB](sensors.md#설치와-작업-영상)를 1000 × 750 px로 렌더링했다. |
+| D07 장면 구성표 | [scene.md](scene.md#rgb-카메라-설치) | 작성 v0.3. 세 카메라의 위치·방향·화각과 확인 그림을 연결했다. |
+| MuJoCo 모델 | [scenes/v0.xml](../scenes/v0.xml) | MuJoCo 4.1.0에서 장면 로드와 대기 1초 안정성 검사를 통과했다. 카메라 `pickup_view`, `packing_view`, `wrist_view`를 확인했다. |
 
 ## 8일차 산출물
 

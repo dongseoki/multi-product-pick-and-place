@@ -10,6 +10,24 @@ from check_neck_grasp import configure_model
 OUTPUT = Path(__file__).resolve().parents[1] / "scenes" / "_mycobot"
 
 
+def add_wrist_camera(world: ET.Element) -> None:
+    """그리퍼 고정부에 장착한다. 렌즈 앞면과 카메라 원점은 일치한다."""
+    hand = world.find(".//body[@name='gripper_base']")
+    if hand is None:
+        raise RuntimeError("Missing gripper_base")
+    mount = ET.SubElement(hand, "frame", pos="0 .054 .055")
+    for name, kind, pos, size, color in (
+        ("post", "box", "0 -.060 -.0035", ".008 .006 .0175", ".20 .28 .35"),
+        ("bracket", "box", "0 -.032 .016", ".008 .034 .003", ".95 .52 .10"),
+        ("housing", "box", "0 0 .009", ".015 .012 .005", ".12 .19 .26"),
+        ("rim", "cylinder", "0 0 .0025", ".008 .002", ".76 .81 .86"),
+        ("lens", "cylinder", "0 0 .0005", ".006 .0005", ".04 .34 .48"),
+    ):
+        ET.SubElement(mount, "geom", name=f"wrist_{name}", type=kind, pos=pos,
+                      size=size, rgba=color + " 1", mass="0", contype="0", conaffinity="0")
+    ET.SubElement(mount, "camera", name="wrist_view", mode="fixed", fovy="74")
+
+
 def main() -> None:
     with TemporaryDirectory(prefix="mycobot-v0-build-") as directory:
         urdf, source = prepare_urdf(Path(directory))
@@ -27,6 +45,7 @@ def main() -> None:
                         section.remove(item)
                 for geom in section.iter("geom"):
                     geom.set("rgba", "0.71 0.74 0.79 1")
+                add_wrist_camera(section)
             include.append(section)
 
         OUTPUT.mkdir(exist_ok=True)
