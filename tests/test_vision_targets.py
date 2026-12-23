@@ -1,0 +1,139 @@
+"""제어 입력과 채점용 좌표를 분리한 v0 RGB 시험."""
+
+from dataclasses import replace
+from itertools import product
+from pathlib import Path
+
+import cv2
+import mujoco as mj
+import numpy as np
+import pytest
+
+from src.calibration import Calibration
+from src.rgb_camera import Camera, Frame, JointSample
+from src.vision_targets import estimate_pick, estimate_place
+
+ROOT = Path(__file__).resolve().parents[1]
+CLOCK = {"episode_id": 7, "now_s": 1.26, "max_age_s": 0.02}
+CELLS = np.array([[-0.035, 0.035], [0.035, 0.035], [-0.035, -0.035], [0.035, -0.035]])
+STANDBY = [1.50378043, -0.40376298, 1.85230090, 1.57115064, -1.63831924, -3.01996357]
+
+
+@pytest.fixture(scope="module")
+def scene():
+    if not (ROOT / "scenes/_mycobot/robot.xml").exists():
+        pytest.skip("scripts/prepare_v0_robot.py로 v0 모델 생성 필요")
+    model = mj.MjModel.from_xml_path(str(ROOT / "scenes/v0.xml"))
+    data = mj.MjData(model)
+    data.time = 1.25
+    data.qpos[:6] = STANDBY
+    data.qpos[6:12] = [0.15, -0.15] * 3
+    # 회차별 배치를 바꾸기 전에 보정한다.
+    return model, data, Calibration(model)
+
+
+def check(target, expected):
+    assert target.valid and target.frame_id == "base"
+    assert target.time_s == 1.25 and target.axis == (0, 0, 1)
+    assert target.position_m[2] == pytest.approx(expected[2])
+    error = np.linalg.norm(np.subtract(target.position_m, expected))
+    assert error <= target.error_m <= 0.002
+    return error * 1000
+
+
+@pytest.mark.parametrize("height", [720, 1080])
+def test_layouts(scene, height):
+    model, data, calibration = scene
+    box = model.body("packing_box")
+    ids = [
+        i
+        for i in range(model.ngeom)
+        if model.geom_bodyid[i] == box.id and model.geom(i).name != "conveyor_belt"
+    ]
+    nominal = model.geom_pos[ids].copy()
+    pick, place = [], []
+    offsets = list(product((-1, 0, 1), repeat=2))
+    with Camera(model, data, 7, height * 16 // 9, height) as camera:
+        for direction in np.array(offsets):
+            xy = model.body("bottle_target").pos[:2] + direction * 0.010
+            data.joint("bottle_free").qpos[:2] = xy
+            frame = camera.capture("pickup_view")
+            result = estimate_pick(frame, calibration, **CLOCK)
+            pick.append(check(result, [*xy, 0.118]))
+        try:
+            for direction in np.array(offsets):
+                dx, dy = direction * 0.0275
+                model.geom_pos[ids] = nominal + [-dy, dx, 0]
+                cells = CELLS + box.pos[:2] + [dx, dy]
+                for empty in range(4):
+                    for i, xy in enumerate(np.delete(cells, empty, axis=0), 1):
+                        joint = model.body(f"bottle_placed_{i}").jntadr[0]
+                        data.joint(joint).qpos[:2] = xy
+                    frame = camera.capture("packing_view")
+                    result = estimate_place(frame, calibration, **CLOCK)
+                    place.append(check(result, [*cells[empty], 0.123]))
+        finally:
+            model.geom_pos[ids] = nominal
+    print(height, "Pick / Place mm", np.round(pick, 3), np.round(place, 3))
+
+
+@pytest.mark.parametrize(
+    "estimate,name", [(estimate_pick, "pickup"), (estimate_place, "packing")]
+)
+def test_replay_and_rejection(scene, estimate, name):
+    model, data, calibration = scene
+    rgb = cv2.imread(str(ROOT / f"docs/scene-v0-{name}-view.png"))[:, :, ::-1].copy()
+    joints = JointSample(1.25, data.qpos[:12].copy(), data.qvel[:12].copy())
+    frame = Frame(rgb, name + "_view", 7, 1.25, joints)
+    first = estimate(frame, calibration, **CLOCK)
+    assert first.valid
+    # 같은 입력을 재생하면서 시험 측의 물체 위치만 바꾼다.
+    original = data.qpos.copy()
+    try:
+        data.qpos[12:] = model.qpos0[12:]
+        data.qpos[12::7] += 0.05
+        mj.mj_forward(model, data)
+        assert estimate(frame, calibration, **CLOCK) == first
+    finally:
+        data.qpos[:] = original
+        mj.mj_forward(model, data)
+    covered = rgb.copy()
+    covered[400:535, 830:970] = 0
+    for bad in [
+        None,
+        replace(frame, episode_id=6),
+        replace(frame, time_s=1.0),
+        replace(frame, camera_id="wrist_view"),
+        replace(frame, rgb=covered),
+        replace(frame, rgb=np.zeros_like(rgb)),
+    ]:
+        rejected = estimate(bad, calibration, **CLOCK)
+        assert not rejected.valid and rejected.position_m is None
+
+
+@pytest.mark.parametrize("estimate", [estimate_pick, estimate_place])
+def test_missing(estimate):
+    assert not estimate(None, None, **CLOCK).valid
+
+
+@pytest.mark.parametrize(
+    "case", ["two_pick", "four_caps", "divider", "gray_cover", "low_resolution"]
+)
+def test_ambiguous_scene(scene, case):
+    """저장한 1920×1080 작업 영상에 방해물을 추가해 기본 좌표로 진행하지 않는지 확인한다."""
+    _, _, calibration = scene
+    name = "pickup" if case in ("two_pick", "low_resolution") else "packing"
+    estimate = estimate_pick if name == "pickup" else estimate_place
+    rgb = cv2.imread(str(ROOT / f"docs/scene-v0-{name}-view.png"))[:, :, ::-1].copy()
+    if case == "two_pick":
+        rgb[460:550, 1020:1100] = rgb[460:550, 920:1000]
+    elif case == "four_caps":
+        rgb[580:670, 1000:1090] = rgb[580:670, 830:920]
+    elif case == "divider":
+        rgb[405:675, 940:980] = 0
+    elif case == "gray_cover":
+        rgb[570:665, 985:1080] = 130
+    else:
+        rgb = cv2.resize(rgb, (320, 180))
+    result = estimate(Frame(rgb, name + "_view", 7, 1.25), calibration, **CLOCK)
+    assert not result.valid and result.position_m is None
