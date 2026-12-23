@@ -21,6 +21,24 @@ def robot_joints(model):
 
     Raises:
         ValueError: 베이스 아래 관절이 12개가 아니거나 회전 관절 외의 관절이 있는 경우.
+
+    함수 상세 설명:
+        촬영과 손목 자세 복원에서 같은 순서로 관절을 다룰 때 사용한다.
+        관절이 속한 바디의 루트가 g_base인지 확인해 병 등 다른 물체의
+        관절을 제외한다. flatnonzero는 조건에 맞는 ID를 오름차순으로 준다.
+
+        MuJoCo에서 관절 ID는 상태 배열의 시작 주소와 다를 수 있다.
+        예를 들어 자유 관절은 위치와 자세에 7개, 속도에 6개 원소를 쓴다.
+        v0 로봇의 회전 관절(Hinge Joint)은 각 배열에서 한 칸씩 차지하므로
+        다음과 같이 시작 주소만으로 각도와 각속도를 읽을 수 있다.
+
+            ids = robot_joints(model)
+            angles = data.qpos[model.jnt_qposadr[ids]]
+            rates = data.qvel[model.jnt_dofadr[ids]]
+
+        참고 자료:
+            MuJoCo 모델의 바디 계층과 관절 주소
+            https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjmodel
     """
     roots = model.body_rootid[model.jnt_bodyid]
     ids = np.flatnonzero(roots == model.body("g_base").id)
@@ -71,6 +89,21 @@ class Frame:
         Returns:
             원본과 크기와 자료형이 같은 새 배열. 예를 들어 빨간색 픽셀
             [255, 0, 0]은 [0, 0, 255]가 된다. 원본 RGB 배열은 유지된다.
+
+        함수 상세 설명:
+            cv2.imwrite("frame.png", frame.bgr())처럼 BGR 입력을 받는
+            함수에 전달할 때 쓴다. COLOR_RGB2BGR은 각 픽셀의 빨강과 파랑
+            채널을 교환하며 밝기 값이나 픽셀 위치는 바꾸지 않는다.
+
+                bgr[v, u] = rgb[v, u, ::-1]
+
+            병뚜껑 검출처럼 cv2.COLOR_RGB2HSV를 지정하는 경우에는
+            frame.rgb를 그대로 전달한다. 먼저 bgr()을 호출하면 빨강과
+            파랑이 바뀐 상태로 색상 범위를 검사하게 된다.
+
+            참고 자료:
+                OpenCV cvtColor와 채널 순서
+                https://docs.opencv.org/4.x/d8/d01/group__imgproc__color__conversions.html
         """
         return cv2.cvtColor(self.rgb, cv2.COLOR_RGB2BGR)
 
@@ -86,6 +119,22 @@ class Frame:
             같은 회차의 정상 RGB 영상이고 경과 시간이 0 이상 max_age_s 이하이면
             True를 반환한다. 관절 표본이 있으면 촬영 시각이 일치하고 각도와 각속도가
             각각 유한한 값 12개여야 한다. 손목 영상에 표본이 없으면 False다.
+
+        함수 상세 설명:
+            인식 결과를 현재 회차의 로봇 동작에 사용하기 전에 검사한다.
+            예를 들어 frame.valid(7, 1.26, 0.02)는 7회차의 시뮬레이션
+            시각 1.26초를 기준으로 다음 시간 조건을 적용한다.
+
+                0 <= now_s - frame.time_s <= max_age_s
+
+            회차가 바뀌면 같은 시각이 다시 나타날 수 있어 회차 번호도 비교한다.
+            손목 카메라는 관절각에 따라 자세가 바뀌므로 관절 표본과 영상의
+            시각이 정확히 같아야 한다. 이 조건은 v0의 동기 촬영 방식에 따른다.
+            고정 카메라도 표본이 있으면 동일하게 검사한다.
+
+            참고 자료:
+                MuJoCo 시뮬레이션 시각과 상태 배열
+                https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjdata
         """
         if (
             not isinstance(self.rgb, np.ndarray)
@@ -130,6 +179,19 @@ class Camera:
 
         Returns:
             None. 초기화한 인스턴스는 with 문에서 사용한다.
+
+        함수 상세 설명:
+            회차 시작 시 Camera(model, data, episode_id=7)로 준비한 뒤
+            여러 번 촬영해도 렌더러와 복사용 MjData를 재사용한다. q와 v에는
+            각각 관절각과 각속도를 읽을 인덱스를 저장한다.
+
+            MjvOption은 렌더링할 요소를 선택한다. 모든 site와 5번 그룹의
+            geom을 숨겨 검증용 표시가 색상 검출에 섞이지 않게 한다.
+            이 설정은 물리 시뮬레이션의 충돌 판정에 영향을 주지 않는다.
+
+            참고 자료:
+                MuJoCo 시각화 그룹 설정
+                https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjvoption
         """
         self.model = model
         self.data = data
@@ -144,7 +206,20 @@ class Camera:
         self.renderer = mj.Renderer(model, width=width, height=height)
 
     def __enter__(self):
-        """촬영을 시작할 때 with 문의 as 변수에 Camera 인스턴스 자신을 반환한다."""
+        """with 블록에서 사용할 카메라를 반환한다.
+
+        Returns:
+            as 변수에 바인딩할 Camera 인스턴스 자신.
+
+        함수 상세 설명:
+            with Camera(model, data, episode_id=7) as camera: 구문에서
+            Python이 자동으로 호출한다. 블록 안에서 camera.capture("pickup_view")
+            등을 호출하면 초기화 때 만든 렌더러를 그대로 사용한다.
+
+            참고 자료:
+                Python 컨텍스트 관리자 진입
+                https://docs.python.org/3/reference/datamodel.html#object.__enter__
+        """
         return self
 
     def __exit__(self, *args):
@@ -156,6 +231,15 @@ class Camera:
 
         Returns:
             None. 블록 안에서 발생한 예외는 호출자에게 전달된다.
+
+        함수 상세 설명:
+            with 블록을 정상적으로 끝내거나 촬영 중 예외로 빠져나올 때
+            Python이 자동으로 호출한다. renderer.close()로 그래픽 자원을
+            반납하므로 해당 카메라의 촬영은 블록 안에서 마친다.
+
+            참고 자료:
+                Python 컨텍스트 관리자 종료와 예외 처리
+                https://docs.python.org/3/reference/datamodel.html#object.__exit__
         """
         self.renderer.close()
 
@@ -172,6 +256,23 @@ class Camera:
 
         Raises:
             ValueError: 지원하지 않는 카메라 이름을 지정한 경우.
+
+        함수 상세 설명:
+            물리 스텝 사이에 frame = camera.capture("wrist_view")처럼
+            동기 호출한다. 촬영 중에는 같은 data로 다음 스텝을 진행하지 않는다.
+
+            mj_step 직후에는 적분된 관절각과 렌더링에 쓰이는 바디 자세가
+            서로 다른 시점에 해당할 수 있다. 시각, 일반화 좌표(qpos), 일반화
+            속도(qvel)를 복사한 뒤 복사본에 mj_forward를 호출하면 시간을
+            진행시키지 않고 해당 자세로 장면을 갱신할 수 있다.
+
+            영상과 관절 표본에는 같은 snap.time을 기록한다. 이후 팔이 움직여도
+            Calibration.view는 frame.joints.position으로 촬영 순간의 손목
+            자세를 계산할 수 있다.
+
+            참고 자료:
+                MuJoCo 시뮬레이션 스텝과 순동역학(Forward Dynamics)
+                https://mujoco.readthedocs.io/en/stable/APIreference/APIfunctions.html#mj-forward
         """
         if camera_id not in CAMERAS:
             raise ValueError(camera_id)

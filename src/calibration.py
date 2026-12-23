@@ -43,6 +43,26 @@ class View:
 
         Raises:
             ValueError: 점이 카메라 전방에 없거나 투영 계산값이 유한하지 않은 경우.
+
+        함수 상세 설명:
+            배치 후보의 중심을 영상에 표시하거나 그 주변의 색을 검사할 때 쓴다.
+            예를 들어 칸 바닥의 중심은 view.project([x, y, -0.007])로 투영한다.
+
+            핀홀 투영(Pinhole Projection)에서 K는 내부 행렬, C는 광학 중심,
+            R은 카메라에서 베이스로의 회전이다. 베이스의 점 P를 카메라로
+            옮길 때는 역회전 R.T를 사용한다.
+
+                [X, Y, Z] = R.T @ (P - C)
+                uvw = K @ [X, Y, Z]
+                (u, v) = (uvw[0] / Z, uvw[1] / Z)
+
+            K의 마지막 행이 [0, 0, 1]이므로 uvw[2]는 전방 깊이 Z(m)다.
+            배열을 읽기 전에는 반올림한 좌표가 영상 안에 있는지 확인한다.
+            가려짐 여부는 투영만으로 알 수 없다.
+
+            참고 자료:
+                OpenCV 핀홀 카메라 모델
+                https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
         """
         uvw = self.intrinsic @ self.rotation.T @ (point - self.origin)
         if not np.isfinite(uvw).all() or uvw[2] <= 0:
@@ -65,6 +85,30 @@ class View:
         Raises:
             ValueError: 광선이 평면과 거의 평행하거나 카메라 앞쪽에 유한한
                 교점이 없는 경우.
+
+        함수 상세 설명:
+            병뚜껑 윗면의 높이 z_cap(m)를 알면 윤곽의 각 픽셀을
+            view.on_plane((u, v), z_cap)으로 변환해 실제 지름을 추정할 수 있다.
+            한 픽셀에 여러 깊이의 점이 투영되므로 높이를 잘못 지정하면
+            복원한 위치와 크기에도 오차가 생긴다.
+
+            역투영(Back-projection)과 광선·평면 교차를 순서대로 계산한다.
+            내부 행렬 K에 대해 K @ d = [u, v, 1]을 풀어 카메라 방향 d를 얻고,
+            회전 R로 베이스 방향 ray를 구한다. C는 베이스 기준 광학 중심이다.
+
+                ray = R @ d
+                P = C + scale * ray
+                P[2] = z_m  →  scale = (z_m - C[2]) / ray[2]
+
+            ray는 단위벡터로 정규화하지 않는다. scale은 카메라 전방 축을
+            따라 잰 깊이(m)다. abs(ray[2]) < 1e-9이면 교점 계산이 불안정하고,
+            scale <= 0이면 교점이 광학 중심 또는 그 뒤에 있어 제외한다.
+
+            참고 자료:
+                OpenCV 핀홀 모델과 깊이의 모호성
+                https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
+                NumPy 선형 연립방정식 풀이
+                https://numpy.org/doc/stable/reference/generated/numpy.linalg.solve.html
         """
         ray = self.rotation @ np.linalg.solve(self.intrinsic, [*pixel, 1.0])
         if abs(ray[2]) < 1e-9:
@@ -100,6 +144,26 @@ class Calibration:
         Raises:
             ValueError: v0 관절 구성이 맞지 않거나 손목 카메라가 gripper_base에
                 장착되어 있지 않은 경우.
+
+        함수 상세 설명:
+            장면을 불러온 뒤 calibration = Calibration(model)로 한 번 준비한다.
+            v0에서는 모델의 설치 치수와 자세를 알고 있으므로 영상에서 장착
+            변환을 추정할 필요가 없다. 고정 카메라는 베이스 기준으로 저장하고
+            손목 카메라는 움직이는 gripper_base 기준으로 저장한다.
+
+            mju_quat2Mat으로 장착 쿼터니언을 회전행렬 R_mj로 변환한다.
+            MuJoCo 카메라는 +Y가 위쪽이고 -Z가 전방이다. OpenCV의 오른쪽,
+            아래쪽, 전방 축을 장착 바디 기준으로 표현하려면 X축은 유지하고
+            Y축과 Z축의 부호를 바꾼다.
+
+                R_mount = R_mj @ diag(1, -1, -1)
+
+            참고 자료:
+                MuJoCo 카메라 축과 장착 방식
+                https://mujoco.readthedocs.io/en/stable/XMLreference.html#body-camera
+                https://mujoco.readthedocs.io/en/stable/APIreference/APIfunctions.html#mju-quat2mat
+                OpenCV 카메라 좌표계
+                https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
         """
         self._model = model
         self._fk = mj.MjData(model)
@@ -132,6 +196,24 @@ class Calibration:
         Returns:
             베이스 기준 광학 중심 배열(m)과 카메라에서 베이스로 방향을 변환하는
             3×3 회전행렬을 순서대로 담은 튜플.
+
+        함수 상세 설명:
+            손목이 회전하면 장착 위치의 변위도 함께 회전한다. view에서
+            순기구학을 갱신한 뒤 _to_base(body_id, offset, rotation)을 호출해
+            그 시점의 광학 중심과 방향을 얻는다.
+
+            강체 변환(Rigid Transformation)의 합성에서 A = body.xmat은
+            바디에서 베이스로의 회전이고 b = body.xpos는 바디 원점이다.
+            위치에는 병진 b를 더하고 방향에는 회전만 적용한다.
+
+                origin = b + A @ offset
+                R_camera_to_base = A @ rotation
+
+            참고 자료:
+                Modern Robotics 3.3.1 동차 변환의 합성
+                https://modernrobotics.northwestern.edu/nu-gm-book-resource/3-3-1-homogeneous-transformation-matrices/
+                MuJoCo 바디의 전역 위치와 자세
+                https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjdata
         """
         body = self._fk.body(int(body_id))
         axes = body.xmat.reshape(3, 3)
@@ -157,6 +239,33 @@ class Calibration:
         Raises:
             ValueError: 영상 형식, 카메라 이름, 회차, 시각 또는 관절 표본이
                 Frame.valid 검사를 통과하지 못한 경우.
+
+        함수 상세 설명:
+            검출한 픽셀을 변환하기 전에 프레임마다 호출한다. 예를 들어
+            calibration.view(frame, episode_id=7, now_s=1.26, max_age_s=0.02)는
+            7회차에서 최근 20 ms 이내에 촬영한 영상을 사용한다.
+
+            손목 영상은 촬영 후에도 팔이 움직일 수 있다. 촬영 당시의 관절각을
+            qpos에 넣고 mj_kinematics로 순기구학(Forward Kinematics)을 계산해
+            장착 바디의 자세를 복원한다. 각속도는 표본 검증에만 사용한다.
+
+            v0의 원근 카메라는 정사각형 픽셀과 영상 중앙의 주점을 가정한다.
+            영상 높이 h, 너비 w, 수직 화각 θ(rad)에 대해 광축과 영상 상단이
+            이루는 직각삼각형에서 tan(θ/2) = (h/2) / f가 성립한다.
+
+                fx = fy = f = h / (2 * tan(θ/2))
+                cx = (w - 1) / 2,  cy = (h - 1) / 2
+                K = [[f, 0, cx], [0, f, cy], [0, 0, 1]]
+
+            픽셀 중심 번호가 0부터 시작하므로 주점은 양 끝 번호의 평균이다.
+            검출용으로 영상을 자르거나 축소했다면 픽셀을 원본 좌표로 되돌린다.
+
+            참고 자료:
+                MuJoCo 수직 화각과 순기구학
+                https://mujoco.readthedocs.io/en/stable/XMLreference.html#body-camera-fovy
+                https://mujoco.readthedocs.io/en/stable/APIreference/APIfunctions.html#mj-kinematics
+                OpenCV 내부 행렬
+                https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
         """
         if not frame.valid(episode_id, now_s, max_age_s):
             raise ValueError("invalid or stale camera frame")
