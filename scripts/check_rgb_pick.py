@@ -34,6 +34,12 @@ class Judge:
         )
 
     def observe(self, data, state):
+        previous = {
+            "contacts_with_robot": getattr(self, "last_contacts", []),
+            "floor_support": getattr(self, "last_floor_support", "UNKNOWN"),
+            "gripper_support": getattr(self, "last_gripper_support", False),
+            "rise_mm": round(float(getattr(self, "last_rise", 0.0) * 1000), 3),
+        }
         self.neck = set()
         self.cap = set()
         printed = neighbor = wall = supported = False
@@ -68,7 +74,19 @@ class Judge:
                     self.cap.add(self.links[b])
         bottle = data.body("bottle_target")
         self.rise = bottle.xpos[2] - self.start
-        return self.monitor.observe(
+        self.last_floor_support = floor
+        self.last_gripper_support = supported
+        self.last_contacts = sorted(
+            (
+                f"{self.links[a]} -- {self.names[b]}"
+                if self.robot[a]
+                else f"{self.names[a]} -- {self.links[b]}"
+            )
+            for a, b in data.contact.geom
+            if self.robot[a] or self.robot[b]
+        )
+        self.last_rise = self.rise
+        stopped = self.monitor.observe(
             TrialSample(
                 time_s=data.time - self.dt,
                 state=state,
@@ -83,6 +101,8 @@ class Judge:
                 box_wall_contact=wall,
             )
         )
+        self.previous_contact_state = previous
+        return stopped
 
 
 @dataclass
@@ -110,6 +130,7 @@ def run_trial(
     arm = Arm(model, yaw_deg)
     controller = PickControl(arm, Calibration(model), 1)
     log, replay = [], []
+    last_failure = None
     dt = model.opt.timestep
 
     def step(state):
@@ -158,6 +179,55 @@ def run_trial(
                     cap=sorted(judge.cap) if log else [],
                 )
             )
+            if controller.reason:
+                evidence = dict(controller.evidence)
+                failure = {
+                    "category": controller.reason,
+                    "state": controller.state,
+                    "evidence": evidence,
+                    "contact_at_check": {
+                        "neck_links": sorted(judge.neck),
+                        "cap_links": sorted(judge.cap),
+                        "floor_support": judge.last_floor_support,
+                        "rise_mm": round(float(judge.rise * 1000), 3),
+                    },
+                }
+                if controller.reason == "empty or obstructed":
+                    failure["check"] = {
+                        "measured_opening_rad": evidence.get("opening_rad"),
+                        "required_range_rad": [
+                            round(-0.48 + 0.0005, 6),
+                            round(-0.48 + 0.005, 6),
+                        ],
+                        "meaning": "닫힘 직후 개폐량이 설정 범위 안에 있는지 확인",
+                        "source": "src/pick_control.py:197-199",
+                    }
+                elif controller.reason == "cap shifted":
+                    offset = evidence.get("cap_offset_mm")
+                    failure["check"] = {
+                        "cap_offset_mm_xyz": offset,
+                        "allowed_xy_radius_mm": 3.0,
+                        "expected_cap_height_above_tool_mm": 20.0,
+                        "allowed_height_error_mm": 3.0,
+                        "meaning": "추정한 뚜껑 중심이 그리퍼 기준 위치에서 허용 범위 안인지 확인",
+                        "source": "src/pick_control.py:207-218",
+                    }
+                log[-1]["failure"] = failure
+                if controller.state != "S11":
+                    last_failure = failure
+                elif last_failure is not None:
+                    log[-1]["failure"] = {
+                        **last_failure,
+                        "state": "S11",
+                        "first_detected_s": next(
+                            (
+                                item["t"]
+                                for item in log[:-1]
+                                if item.get("failure") == last_failure
+                            ),
+                            None,
+                        ),
+                    }
             if arm.failed_ik is not None and controller.reason == "unreachable":
                 log[-1]["failed_ik_rad"] = arm.failed_ik
             if output:
@@ -230,6 +300,29 @@ def run_trial(
                     "reason": sorted(judge.monitor.violations),
                     "detected_s": round(judge.monitor.history[-1].sample.time_s, 4),
                     "rise_mm": round(float(judge.rise * 1000), 3),
+                    "failure": {
+                        "category": sorted(judge.monitor.violations),
+                        "floor_support": judge.last_floor_support,
+                        "gripper_support": judge.last_gripper_support,
+                        "contacts_with_robot": judge.last_contacts,
+                        "previous_step": judge.previous_contact_state,
+                        "release": (
+                            {
+                                "state": judge.monitor.release.state,
+                                "open_s": judge.monitor.release.open_s,
+                                "inside_target": bool(judge.monitor.release.inside),
+                                "supported_at_release": bool(
+                                    judge.monitor.release.supported
+                                ),
+                                "gap_mm": round(
+                                    float(judge.monitor.release.gap_m) * 1000, 3
+                                ),
+                            }
+                            if judge.monitor.release
+                            else None
+                        ),
+                        "source": "src/release_check.py:109-159",
+                    },
                 }
             )
             if output:
