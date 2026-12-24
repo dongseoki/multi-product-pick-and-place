@@ -72,3 +72,24 @@ def test_candidate_dynamic(candidate, shift, allowed):
         assert result.truth and not result.monitor.stopped
     else:
         assert result.monitor.violations == {"R-02"}
+
+
+def test_replay_stops_at_judged_frame():
+    import csv
+
+    from scripts.replay_pick import record
+
+    model = mj.MjModel.from_xml_path(str(SCENE))
+    with (opt.OUT / "search.csv").open() as stream:
+        row = next(r for r in csv.DictReader(stream) if r["id"] == "13")
+    clip = record(model, row, (-10, 10))
+    assert clip.result == "STOP   R-02"
+    assert len(clip.frames) == len(clip.samples)
+    data = mj.MjData(model)
+    for index in (0, -2, -1):
+        sample = clip.restore(model, data, index)
+        assert data.body("bottle_target").xpos[2] == pytest.approx(
+            sample.bottle_bottom_z, abs=1e-10
+        )
+    assert clip.samples[-2].gripper_support
+    assert not clip.samples[-1].gripper_support
