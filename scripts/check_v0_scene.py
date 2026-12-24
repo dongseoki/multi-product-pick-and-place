@@ -643,6 +643,9 @@ def main() -> None:
             rgba=(0.15, 0.80, 1.0, 0.12),
         )
         model = spec.compile()
+        # v0 uses unit-gear joint position servos. Set slider bounds without
+        # enabling control clamping in the simulation.
+        model.actuator_ctrlrange[:] = model.jnt_range[model.actuator_trnid[:, 0]]
         data = mujoco.MjData(model)
         mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
         mujoco.mj_forward(model, data)
