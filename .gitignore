@@ -311,6 +311,7 @@ $RECYCLE.BIN/
 /scripts/*
 !/scripts/plot_v0_static_torque.py
 !/scripts/check_rgb_pick.py
+!/scripts/optimize_standby.py
 pyvenv.cfg
 .venv
 pip-selfcheck.json

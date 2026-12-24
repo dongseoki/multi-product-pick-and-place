@@ -94,16 +94,20 @@ class Result:
     replay: list
 
 
-def run_trial(case, output=None, shift=(0.0, 0.0)):
+def run_trial(
+    case, output=None, shift=(0.0, 0.0), *, standby=None, yaw_deg=-90, on_step=None
+):
     if case not in CASES:
         raise ValueError(case)
     model = mj.MjModel.from_xml_path(str(SCENE))
     data = mj.MjData(model)
     mj.mj_resetDataKeyframe(model, data, 0)
+    if standby is not None:
+        data.qpos[:6] = data.ctrl[:6] = standby
     data.joint("bottle_free").qpos[:2] += shift
     mj.mj_forward(model, data)
     judge = Judge(model, data)
-    arm = Arm(model)
+    arm = Arm(model, yaw_deg)
     controller = PickControl(arm, Calibration(model), 1)
     log, replay = [], []
     dt = model.opt.timestep
@@ -111,6 +115,8 @@ def run_trial(case, output=None, shift=(0.0, 0.0)):
     def step(state):
         # mj_step의 접촉과 자세는 적분 전 시각에 해당한다.
         mj.mj_step(model, data)
+        if on_step is not None:
+            on_step(model, data, state)
         return judge.observe(data, state)
 
     frames = []

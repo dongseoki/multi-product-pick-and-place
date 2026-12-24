@@ -24,7 +24,14 @@ LIMITS = {"S0": 1.0, "S1": 0.8, "S2": 1.2, "S3": 1.5, "S4": 2.0}
 class Arm:
     """독립 기구학 계산용 버퍼. 환경의 동적 상태를 읽지 않는다."""
 
-    def __init__(self, model):
+    def __init__(self, model, yaw_deg=-90):
+        theta = np.deg2rad(yaw_deg)
+        c, s = np.cos(theta), np.sin(theta)
+        self.rotation = (
+            ROT.copy()
+            if yaw_deg == -90
+            else np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+        )
         self.model = model
         self.fk = mj.MjData(model)
         self.hand = model.body("gripper_base").id
@@ -40,15 +47,19 @@ class Arm:
         return self.fk.xpos[self.hand] + r @ OFFSET, r
 
     def solve(self, angles, neck):
-        """고정 요각 -90도, 감쇠 최소제곱 역기구학."""
+        """선택한 고정 요각, 감쇠 최소제곱 역기구학."""
         q = angles[:6].copy()
         jac = np.zeros((6, self.model.nv))
         for _ in range(80):
             pos, r = self.pose(q)
             error = np.r_[
-                neck - pos + (r - ROT) @ OFFSET, 0.5 * np.cross(r.T, ROT.T).sum(axis=0)
+                neck - pos + (r - self.rotation) @ OFFSET,
+                0.5 * np.cross(r.T, self.rotation.T).sum(axis=0),
             ]
-            if np.linalg.norm(error) < 5e-6 and np.linalg.norm(r - ROT) < 1e-5:
+            if (
+                np.linalg.norm(error) < 5e-6
+                and np.linalg.norm(r - self.rotation) < 1e-5
+            ):
                 return q
             mj.mj_comPos(self.model, self.fk)
             mj.mj_jacBody(self.model, self.fk, jac[:3], jac[3:], self.hand)
@@ -141,7 +152,7 @@ class PickControl:
             self.evidence["opening_rad"] = round(grip, 6)
             if self.goal is not None and (
                 np.linalg.norm(tool - self.goal) > 0.001
-                or np.linalg.norm(rot - ROT) > 0.01
+                or np.linalg.norm(rot - self.arm.rotation) > 0.01
                 or np.max(abs(wrist.joints.velocity[:6])) > 0.05
             ):
                 raise ValueError("pose unsettled")
