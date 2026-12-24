@@ -6,11 +6,93 @@ from dataclasses import dataclass
 from queue import SimpleQueue
 from time import monotonic, sleep
 
+import cv2
 import mujoco as mj
 import numpy as np
 
 from scripts.check_rgb_pick import SCENE, run_trial
 from scripts.optimize_standby import GRID, OUT, reset
+from src.rgb_camera import robot_joints
+
+
+def joint_values(model, q, v, fingers=False):
+    """현재각, 각속도, 하한, 상한, 가까운 한계까지의 부호 있는 거리. 각도 단위는 도."""
+    ids = robot_joints(model)[6:] if fingers else robot_joints(model)[:6]
+    low, high = model.jnt_range[ids].T
+    actual = q[model.jnt_qposadr[ids]]
+    velocity = v[model.jnt_dofadr[ids]]
+    return np.degrees(
+        np.column_stack(
+            (actual, velocity, low, high, np.minimum(actual - low, high - actual))
+        )
+    )
+
+
+def ik_message(model, log):
+    """수렴 실패 때 마지막 IK 반복값이 닿은 경계를 보고한다."""
+    for event in log:
+        if event.get("failed_ik_rad") is not None:
+            q = np.array(event["failed_ik_rad"])
+            low, high = model.jnt_range[robot_joints(model)[:6]].T
+            bounds = [
+                f"J{i + 1} {'MIN' if q[i] <= low[i] else 'MAX'}"
+                for i in np.flatnonzero((q <= low) | (q >= high))
+            ]
+            return event["t"], "IK FAILED | last iterate: " + (
+                ", ".join(bounds) or "no bound hit"
+            )
+    return None
+
+
+def joint_panel(values, fingers, diagnostic):
+    """화면 공간에 고정된 관절별 한계와 실제 값 표."""
+    canvas = np.full((286, 456, 3), (15, 25, 40), np.uint8)
+    white, muted, mint = (238, 244, 250), (158, 181, 206), (92, 229, 197)
+    amber, red = (255, 198, 86), (255, 107, 98)
+
+    def label(x, y, text, color=white, size=0.47):
+        cv2.putText(
+            canvas, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, size, color, 1, cv2.LINE_AA
+        )
+
+    group = "GRIPPER" if fingers else "ARM"
+    label(12, 22, f"{group}   /   degrees", mint, 0.55)
+    label(277, 21, "J : arm / grip / hide", muted)
+    cols = (53, 132, 216, 295, 374)
+    for x, title in zip(cols, ("Actual", "deg/s", "Min", "Max", "Margin"), strict=True):
+        label(x, 48, title, muted)
+    names = (
+        ("L3", "L1", "L2", "R3", "R1", "R2")
+        if fingers
+        else ("J1", "J2", "J3", "J4", "J5", "J6")
+    )
+    for i, (name, row) in enumerate(zip(names, values, strict=True)):
+        angle, _, low, high, margin = row
+        color = red if margin <= 0 else amber if margin < 5 else mint
+        y = 72 + 32 * i
+        label(12, y, name, color, 0.51)
+        for x, value, tint in zip(
+            cols, row, (white, muted, muted, muted, color), strict=True
+        ):
+            label(x, y, f"{value:.2f}", tint)
+        marker = int(53 + 382 * np.clip((angle - low) / (high - low), 0, 1))
+        cv2.line(canvas, (53, y + 8), (435, y + 8), (58, 78, 98), 2)
+        cv2.circle(canvas, (marker, y + 8), 3, color, -1)
+    label(12, 277, diagnostic, red if "FAILED" in diagnostic else white, 0.44)
+    return canvas
+
+
+def overlay(window, panel):
+    viewport = window.viewport
+    if viewport is None or viewport.width < 1 or viewport.height < 1:
+        return
+    h, w = panel.shape[:2]
+    scale = min(1.35, viewport.width * 0.46 / w, viewport.height * 0.65 / h)
+    w, h = max(1, int(w * scale)), max(1, int(h * scale))
+    rect = mj.MjrRect(
+        viewport.left + viewport.width - w, viewport.bottom + viewport.height - h, w, h
+    )
+    window.set_images((rect, cv2.resize(panel, (w, h), interpolation=cv2.INTER_AREA)))
 
 
 @dataclass
@@ -19,6 +101,7 @@ class Clip:
     frames: list
     samples: list
     result: str
+    ik_failure: tuple[float, str] | None
 
     def restore(self, model, data, index):
         sample = self.samples[index]
@@ -56,7 +139,7 @@ def record(model, row, shift):
         result = "STOP   " + ", ".join(sorted(trial.monitor.violations))
     else:
         result = "FAIL   " + (trial.log[-1]["reason"] or "grasp unconfirmed")
-    return Clip(shift, frames, samples, result)
+    return Clip(shift, frames, samples, result, ik_message(model, trial.log))
 
 
 def play(model, clips, candidate, speed):
@@ -66,6 +149,7 @@ def play(model, clips, candidate, speed):
     data = mj.MjData(model)
     clips[0].restore(model, data, 0)
     case = 0
+    panel_mode = 0
     paused = False
     elapsed = 0.0
     dt = model.opt.timestep
@@ -87,7 +171,11 @@ def play(model, clips, candidate, speed):
             last = now
             while not keys.empty():
                 key = keys.get()
-                if key == 32:  # Space
+                if key == ord("J"):
+                    panel_mode = (panel_mode + 1) % 3
+                    if panel_mode == 2:
+                        window.clear_images()
+                elif key == 32:  # Space
                     paused = not paused
                 elif key in (262, 263):  # GLFW right / left
                     case = (case + (1 if key == 262 else -1)) % len(clips)
@@ -112,8 +200,18 @@ def play(model, clips, candidate, speed):
             with window.lock():
                 sample = clip.restore(model, data, index)
             x, y = clip.shift
-            status = clip.result if index == len(clip.frames) - 1 else sample.state
+            final = index == len(clip.frames) - 1
+            status = f"{sample.state}  {clip.result}" if final else sample.state
             rise = (sample.bottle_bottom_z - clip.samples[0].bottle_bottom_z) * 1000
+            if panel_mode != 2:
+                q, v, _ = clip.frames[index]
+                values = joint_values(model, q, v, panel_mode == 1)
+                diagnostic = "IK: no solver failure"
+                if clip.ik_failure and (
+                    final or sample.time_s + 1e-9 >= clip.ik_failure[0]
+                ):
+                    diagnostic = clip.ik_failure[1]
+                overlay(window, joint_panel(values, panel_mode == 1, diagnostic))
             window.set_texts(
                 [
                     (
@@ -158,7 +256,17 @@ def main():
     for i, shift in enumerate(shifts, 1):
         print(f"[{i}/{len(shifts)}] #{args.id} {shift} mm 시험 중", flush=True)
         clips.append(record(model, row, shift))
-        print(clips[-1].result, flush=True)
+        clip = clips[-1]
+        q, v, _ = clip.frames[-1]
+        values = joint_values(model, q, v)
+        nearest = values[:, 4].argmin()
+        print(
+            f"{clip.result} | {clip.samples[-1].state} {clip.samples[-1].time_s:.3f} s | "
+            f"J{nearest + 1} 여유 {values[nearest, 4]:.3f}°",
+            flush=True,
+        )
+        if clip.ik_failure:
+            print(clip.ik_failure[1], flush=True)
     play(model, clips, args.id, args.speed)
 
 

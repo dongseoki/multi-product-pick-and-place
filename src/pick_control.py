@@ -32,6 +32,7 @@ class Arm:
             if yaw_deg == -90
             else np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
         )
+        self.failed_ik = None
         self.model = model
         self.fk = mj.MjData(model)
         self.hand = model.body("gripper_base").id
@@ -48,6 +49,7 @@ class Arm:
 
     def solve(self, angles, neck):
         """선택한 고정 요각, 감쇠 최소제곱 역기구학."""
+        self.failed_ik = None
         q = angles[:6].copy()
         jac = np.zeros((6, self.model.nv))
         for _ in range(80):
@@ -66,6 +68,8 @@ class Arm:
             j = jac[:, self.v]
             dq = np.linalg.solve(j.T @ j + 4e-6 * np.eye(6), j.T @ error)
             q = np.clip(q + dq.clip(-0.15, 0.15), self.low, self.high)
+        # 마지막 반복의 후보각은 실제로 실행된 관절 명령과 구분해 기록한다.
+        self.failed_ik = q.tolist()
         raise ValueError("unreachable")
 
 

@@ -77,13 +77,20 @@ def test_candidate_dynamic(candidate, shift, allowed):
 def test_replay_stops_at_judged_frame():
     import csv
 
-    from scripts.replay_pick import record
+    from scripts.replay_pick import joint_values, record
 
     model = mj.MjModel.from_xml_path(str(SCENE))
     with (opt.OUT / "search.csv").open() as stream:
         row = next(r for r in csv.DictReader(stream) if r["id"] == "13")
     clip = record(model, row, (-10, 10))
     assert clip.result == "STOP   R-02"
+    assert clip.ik_failure is None
+    q, v, _ = clip.frames[-1]
+    values = joint_values(model, q, v)
+    assert values[:, 4].argmin() == 3
+    assert values[3, 4] == pytest.approx(4.646, abs=0.005)
+    assert values[3, 3] - values[3, 0] == pytest.approx(values[3, 4])
+    assert joint_values(model, q, v, True).shape == (6, 5)
     assert len(clip.frames) == len(clip.samples)
     data = mj.MjData(model)
     for index in (0, -2, -1):
@@ -93,3 +100,17 @@ def test_replay_stops_at_judged_frame():
         )
     assert clip.samples[-2].gripper_support
     assert not clip.samples[-1].gripper_support
+
+
+def test_ik_bound_is_not_actual_motion():
+    import csv
+
+    from scripts.replay_pick import joint_values, record
+
+    model = mj.MjModel.from_xml_path(str(SCENE))
+    with (opt.OUT / "search.csv").open() as stream:
+        original = next(csv.DictReader(stream))
+    clip = record(model, original, (10, 0))
+    assert clip.ik_failure == (0.0, "IK FAILED | last iterate: J6 MIN")
+    q, v, _ = clip.frames[-1]
+    assert joint_values(model, q, v)[5, 4] == pytest.approx(6.969, abs=0.001)

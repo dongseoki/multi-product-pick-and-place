@@ -158,6 +158,8 @@ def run_trial(
                     cap=sorted(judge.cap) if log else [],
                 )
             )
+            if arm.failed_ik is not None and controller.reason == "unreachable":
+                log[-1]["failed_ik_rad"] = arm.failed_ik
             if output:
                 record(pickup, wrist, cmd.state + " " + cmd.action)
             if cmd.action in ("allow", "stop"):
@@ -191,6 +193,7 @@ def run_trial(
                                 "state": "S11",
                                 "action": "stop",
                                 "reason": str(exc),
+                                "failed_ik_rad": arm.failed_ik,
                             }
                         )
                         break
