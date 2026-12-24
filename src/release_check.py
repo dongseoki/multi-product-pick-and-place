@@ -85,6 +85,7 @@ class ReleaseMonitor:
     """회차마다 새로 만들고 접근부터 복귀까지 매 물리 스텝 observe를 호출한다."""
 
     def __init__(self, *, target_bounds: Bounds, floor_z: float, support_timeout_s: float):
+        """안착 경계와 지지 대기 제한을 설정하고 회차 관측 상태를 초기화한다."""
         if not isfinite(support_timeout_s) or support_timeout_s < 0:
             raise ValueError("첫 지지 대기 제한은 0 이상의 유한한 초 단위 값이어야 합니다.")
         self.target_bounds = target_bounds
@@ -104,6 +105,7 @@ class ReleaseMonitor:
 
     @property
     def stopped(self) -> bool:
+        """금지 사건이 기록되어 회차를 중단해야 하는지 반환한다."""
         return bool(self.violations)
 
     def observe(self, sample: TrialSample) -> bool:
@@ -141,6 +143,7 @@ class ReleaseMonitor:
         return self.stopped
 
     def _observe_placement(self, sample: TrialSample, gap: float, inside: bool) -> None:
+        """해제 후 하강량, 목표 칸 지지 및 1초 안착 유지 조건을 갱신한다."""
         supported = sample.floor_support != "NONE"
         if self.release is None:
             self.release = ReleaseSample(

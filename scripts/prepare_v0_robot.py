@@ -31,6 +31,7 @@ def add_wrist_camera(world: ET.Element) -> None:
 
 
 def main() -> None:
+    """제조사 로봇 모델을 정리해 v0 장면에서 include할 파일을 생성한다."""
     with TemporaryDirectory(prefix="mycobot-v0-build-") as directory:
         urdf, source = prepare_urdf(Path(directory))
         configure_model(urdf, source)

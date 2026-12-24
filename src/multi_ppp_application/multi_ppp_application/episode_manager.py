@@ -7,10 +7,12 @@ logger = logging.getLogger(__name__)
 class EpisodeManager:
 
     def __init__(self, environment, task_manager):
+        """회차 실행에 사용할 환경과 작업 관리자를 보관한다."""
         self.environment = environment
         self.task_manager = task_manager
 
     def run(self):
+        """한 애피소드 실행의 시작과 종료를 기록한다."""
         episode_id = 1
         logger.info("episode=%d start", episode_id)
 

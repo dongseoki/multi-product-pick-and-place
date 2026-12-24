@@ -23,12 +23,14 @@ POSES = [
 
 @pytest.fixture(scope="module")
 def model():
+    """테스트에서 재사용할 MuJoCo 모델과 초기 상태를 준비한다."""
     if not (SCENE.parent / "_mycobot/robot.xml").exists():
         pytest.skip("먼저 scripts/prepare_v0_robot.py로 v0 모델 생성")
     return mj.MjModel.from_xml_path(str(SCENE))
 
 
 def test_frame_validity_and_bgr():
+    """“test frame validity and bgr” 조건에서 기대하는 동작을 확인한다."""
     rgb = np.array([[[255, 0, 0], [0, 0, 255]]], dtype=np.uint8)
     sample = JointSample(1.0, np.zeros(12), np.zeros(12))
     frame = Frame(rgb, "wrist_view", 7, 1.0, sample)
@@ -42,6 +44,7 @@ def test_frame_validity_and_bgr():
 
 
 def test_capture_snapshot(model):
+    """“test capture snapshot” 조건에서 기대하는 동작을 확인한다."""
     data = mj.MjData(model)
     data.time = 0.25
     data.qpos[:6] = POSES[0]
@@ -99,6 +102,7 @@ def render_points(renderer, data, name, depth):
 @pytest.mark.parametrize("name", ["pickup_view", "packing_view", "wrist_view"])
 @pytest.mark.parametrize("width,height", [(1280, 720), (1920, 1080)])
 def test_rendered_projection(model, name, width, height):
+    """“test rendered projection” 조건에서 기대하는 동작을 확인한다."""
     data = mj.MjData(model)
     calibration = Calibration(model)
     errors = []
@@ -131,11 +135,13 @@ def test_rendered_projection(model, name, width, height):
 
 
 def test_invalid_image():
+    """“test invalid image” 조건에서 기대하는 동작을 확인한다."""
     for rgb in (None, np.zeros((1, 1)), np.empty((0, 0, 3), np.uint8)):
         assert not Frame(rgb, "pickup_view", 1, 0).valid(1, 0, 0.01)
 
 
 def test_work_images_hide_markers(model):
+    """“test work images hide markers” 조건에서 기대하는 동작을 확인한다."""
     data = mj.MjData(model)
     data.qpos[:6] = POSES[0]
     mj.mj_forward(model, data)
@@ -152,6 +158,7 @@ def test_work_images_hide_markers(model):
 
 
 def test_open_gripper_clearance(model):
+    """“test open gripper clearance” 조건에서 기대하는 동작을 확인한다."""
     data = mj.MjData(model)
     data.qpos[:6] = POSES[0]
     data.qpos[6:12] = [0.15, -0.15] * 3
@@ -165,6 +172,7 @@ def test_open_gripper_clearance(model):
 
 
 def test_cell_clearance(model):
+    """“test cell clearance” 조건에서 기대하는 동작을 확인한다."""
     radius = model.geom("bottle_body").size[0]
     for axis, suffix in enumerate(("", "_left")):
         walls = [model.geom(f"box_wall_{'xy'[axis]}{i}{suffix}") for i in range(3)]

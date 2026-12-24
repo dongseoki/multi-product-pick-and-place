@@ -21,6 +21,7 @@ STANDBY = [1.50378043, -0.40376298, 1.85230090, 1.57115064, -1.63831924, -3.0199
 
 @pytest.fixture(scope="module")
 def scene():
+    """테스트에서 재사용할 MuJoCo 모델과 초기 상태를 준비한다."""
     if not (ROOT / "scenes/_mycobot/robot.xml").exists():
         pytest.skip("scripts/prepare_v0_robot.py로 v0 모델 생성 필요")
     model = mj.MjModel.from_xml_path(str(ROOT / "scenes/v0.xml"))
@@ -33,6 +34,7 @@ def scene():
 
 
 def check(target, expected):
+    """추정 목표의 기준 좌표 오차와 유효성을 확인하고 오차를 mm로 반환한다."""
     assert target.valid and target.frame_id == "base"
     assert target.time_s == 1.25 and target.axis == (0, 0, 1)
     assert target.position_m[2] == pytest.approx(expected[2])
@@ -43,6 +45,7 @@ def check(target, expected):
 
 @pytest.mark.parametrize("height", [720, 1080])
 def test_layouts(scene, height):
+    """“test layouts” 조건에서 기대하는 동작을 확인한다."""
     model, data, calibration = scene
     box = model.body("packing_box")
     ids = [
@@ -81,6 +84,7 @@ def test_layouts(scene, height):
     "estimate,name", [(estimate_pick, "pickup"), (estimate_place, "packing")]
 )
 def test_replay_and_rejection(scene, estimate, name):
+    """“test replay and rejection” 조건에서 기대하는 동작을 확인한다."""
     model, data, calibration = scene
     rgb = cv2.imread(str(ROOT / f"docs/scene-v0-{name}-view.png"))[:, :, ::-1].copy()
     joints = JointSample(1.25, data.qpos[:12].copy(), data.qvel[:12].copy())
@@ -113,6 +117,7 @@ def test_replay_and_rejection(scene, estimate, name):
 
 @pytest.mark.parametrize("estimate", [estimate_pick, estimate_place])
 def test_missing(estimate):
+    """“test missing” 조건에서 기대하는 동작을 확인한다."""
     assert not estimate(None, None, **CLOCK).valid
 
 

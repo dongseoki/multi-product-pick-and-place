@@ -21,5 +21,6 @@ import pytest
 @pytest.mark.copyright
 @pytest.mark.linter
 def test_copyright():
+    """저장소 Python 코드의 저작권 헤더 검사를 실행한다."""
     rc = main(argv=['.', 'test'])
     assert rc == 0, 'Found errors'

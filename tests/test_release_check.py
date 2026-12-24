@@ -7,6 +7,7 @@ from src.release_check import ReleaseKind, ReleaseMonitor, TrialSample, bottom_b
 
 
 def sample(t, z=0.003, **kwargs):
+    """지정한 시각과 조건을 담은 시험용 물리 관측을 만든다."""
     return TrialSample(time_s=t, bottle_bottom_z=z, **{
         "state": "S7", "gripper_support": False,
         "bottom_bounds": bottom_bounds((0.035, 0.035), (0, 0, 1), 0.025),
@@ -15,6 +16,7 @@ def sample(t, z=0.003, **kwargs):
 
 
 def monitor(**kwargs):
+    """초기 관측을 입력한 회차 해제·안착 감시기를 반환한다."""
     check = ReleaseMonitor(
         target_bounds=(0.0025, 0.0675, 0.0025, 0.0675),
         floor_z=0, support_timeout_s=0.125,
@@ -25,6 +27,7 @@ def monitor(**kwargs):
 
 @pytest.mark.parametrize("gap", [0, 0.003, 0.005])
 def test_one_second_from_target_support(gap):
+    """“test one second from target support” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1, gap, floor_support="NONE" if gap else "TARGET"))
     start = 1.0625 if gap else 1
@@ -47,6 +50,7 @@ def test_one_second_from_target_support(gap):
 
 
 def test_gap_over_limit():
+    """“test gap over limit” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1, 0.00501))
     assert check.stopped and check.kind == ReleaseKind.PROHIBITED
@@ -54,6 +58,7 @@ def test_gap_over_limit():
 
 @pytest.mark.parametrize("support", ["NONE", "TARGET"])
 def test_excess_descent_even_on_landing(support):
+    """“test excess descent even on landing” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1, 0.005))
     check.observe(sample(1.03, -0.00001, state="S8", floor_support=support))
@@ -65,6 +70,7 @@ OUTSIDE = bottom_bounds((0.043, 0.035), (0, 0, 1), 0.025)
 
 
 def test_projected_disk():
+    """“test projected disk” 조건에서 기대하는 동작을 확인한다."""
     assert bottom_bounds((0.043, 0.035), (0.6, 0, 0.8), 0.025) == pytest.approx(
         (0.023, 0.063, 0.010, 0.060)
     )
@@ -76,6 +82,7 @@ def test_projected_disk():
 
 @pytest.mark.parametrize("state,opening", [("S5", False), ("S7", False), ("S7", True)])
 def test_loss_before_or_simultaneous_with_command(state, opening):
+    """“test loss before or simultaneous with command” 조건에서 기대하는 동작을 확인한다."""
     check = monitor(open_applied=False)
     check.observe(sample(1, 0.001, state=state, open_applied=opening))
     assert check.stopped
@@ -88,6 +95,7 @@ def test_loss_before_or_simultaneous_with_command(state, opening):
     ("print_contact", "R-01"), ("neighboring_bottle_contact", "R-04")
 ])
 def test_contact_during_allowed_drop(event, reason):
+    """“test contact during allowed drop” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1))
     check.observe(sample(1.01, 0.002, **{event: True}))
@@ -98,6 +106,7 @@ def test_contact_during_allowed_drop(event, reason):
 
 
 def test_contacts_before_pick():
+    """“test contacts before pick” 조건에서 기대하는 동작을 확인한다."""
     check = monitor(print_contact=True, neighboring_bottle_contact=True)
     assert check.violations == {"R-01", "R-04"}
 
@@ -106,6 +115,7 @@ def test_contacts_before_pick():
     {"floor_support": "NONE"}, {"floor_support": "TARGET", "bottom_bounds": OUTSIDE}
 ])
 def test_seating_failure_is_permanent(loss):
+    """“test seating failure is permanent” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1))
     check.observe(sample(1.05, 0, floor_support="TARGET"))
@@ -116,6 +126,7 @@ def test_seating_failure_is_permanent(loss):
 
 
 def test_late_support_and_wall_contact():
+    """“test late support and wall contact” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1, box_wall_contact=True))
     check.observe(sample(1.126, 0, floor_support="TARGET"))
@@ -125,6 +136,7 @@ def test_late_support_and_wall_contact():
 
 
 def test_timeout_does_not_disable_drop_monitoring():
+    """“test timeout does not disable drop monitoring” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1))
     check.observe(sample(1.13))
@@ -134,6 +146,7 @@ def test_timeout_does_not_disable_drop_monitoring():
 
 
 def test_direct_misplacement_is_not_a_drop():
+    """“test direct misplacement is not a drop” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1, 0, floor_support="OTHER"))
     assert check.seat_failed and not check.stopped
@@ -141,6 +154,7 @@ def test_direct_misplacement_is_not_a_drop():
 
 
 def test_contacts_after_seating_still_stop_trial():
+    """“test contacts after seating still stop trial” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1, 0, floor_support="TARGET"))
     check.observe(sample(2, 0, floor_support="TARGET"))
@@ -150,6 +164,7 @@ def test_contacts_after_seating_still_stop_trial():
 
 
 def test_simultaneous_violations_and_step_history():
+    """“test simultaneous violations and step history” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     assert check.observe(sample(1, 0.006, print_contact=True, neighboring_bottle_contact=True))
     assert check.violations == {"R-01", "R-02", "R-04"}
@@ -159,6 +174,7 @@ def test_simultaneous_violations_and_step_history():
 
 
 def test_support_at_timeout_and_wall_contact():
+    """“test support at timeout and wall contact” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
     check.observe(sample(1))
     check.observe(sample(1.125, 0, floor_support="TARGET", box_wall_contact=True))

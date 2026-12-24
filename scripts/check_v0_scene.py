@@ -188,6 +188,7 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 
 
 def robot_reach_bound(model: mujoco.MjModel, data: mujoco.MjData) -> float:
+    """링크와 형상의 거리 상한을 합산해 로봇의 보수적 도달 반경을 구한다."""
     # 링크와 형상까지의 거리 상한을 더하면 관절 각도와 무관한 도달 반경을 구할 수 있다.
     base = model.body("g_base").id
     offsets = {base: 0.0}
@@ -428,10 +429,12 @@ def check_visibility(model: mujoco.MjModel) -> None:
     hit = np.empty(1, dtype=np.int32)
 
     def reset() -> None:
+        """시뮬레이션을 대기 키프레임으로 되돌리고 파생 상태를 갱신한다."""
         mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
         mujoco.mj_forward(model, data)
 
     def fraction(view: str, geom: str, offsets: np.ndarray) -> float:
+        """표면 표본이 화면 안에 투영되고 가려지지 않는 비율을 계산한다."""
         cam = data.camera(view)
         surface = data.geom(geom)
         center = surface.xpos.copy()
@@ -490,6 +493,7 @@ def capture_views(directory: Path) -> None:
               "close": "grasp", "placement descent": "descent"}
 
     def collect(phase, model, data, _joint_ids):
+        """경로 표본의 자세와 손목 카메라 장착 조건을 기록하고 검사한다."""
         nonlocal checked
         checked += 1
         # 각 구간의 마지막 자세를 사용한다. 손가락은 개폐해도 카메라가 움직이지 않는다.
@@ -566,6 +570,7 @@ def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_do
 
 
 def save_png(path: Path, rgb: np.ndarray) -> None:
+    """RGB 배열을 PNG 청크 형식으로 인코딩해 지정한 경로에 저장한다."""
     height, width, _ = rgb.shape
 
     def chunk(tag: bytes, payload: bytes) -> bytes:

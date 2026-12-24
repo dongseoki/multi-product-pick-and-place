@@ -61,6 +61,7 @@ def test_cycle_time_without_limit_is_unevaluated():
 
 
 def test_allowed_drop_without_seating_counts_as_one_miss():
+    """“test allowed drop without seating counts as one miss” 조건에서 기대하는 동작을 확인한다."""
     check = ReleaseMonitor(
         target_bounds=(-0.03, 0.03, -0.03, 0.03), floor_z=0, support_timeout_s=0.1
     )

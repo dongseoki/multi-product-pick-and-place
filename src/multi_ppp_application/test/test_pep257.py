@@ -19,5 +19,6 @@ import pytest
 @pytest.mark.linter
 @pytest.mark.pep257
 def test_pep257():
+    """저장소 Python 코드가 PEP 257 문서화 규칙을 통과하는지 확인한다."""
     rc = main(argv=['.', 'test'])
     assert rc == 0, 'Found code style errors / warnings'

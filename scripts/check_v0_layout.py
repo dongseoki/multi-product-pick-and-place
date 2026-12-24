@@ -20,6 +20,7 @@ class PathCheckError(RuntimeError):
 
 
 def standby_data(model: mujoco.MjModel) -> mujoco.MjData:
+    """대기 키프레임을 불러와 경로 검사용 시뮬레이션 상태를 만든다."""
     data = mujoco.MjData(model)
     mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
     mujoco.mj_forward(model, data)
