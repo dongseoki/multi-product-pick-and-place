@@ -8,6 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     mesa-utils xauth python3-colcon-common-extensions \
     python3-rosdep python3-setuptools python3-pytest \
     ros-jazzy-ament-copyright ros-jazzy-ament-flake8 ros-jazzy-ament-pep257 \
+    ros-jazzy-forward-command-controller ros-jazzy-joint-state-broadcaster \
+    ros-jazzy-mujoco-ros2-control ros-jazzy-robot-state-publisher \
     && rm -rf /var/lib/apt/lists/*
 
 ARG USER_UID=1000

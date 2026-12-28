@@ -2,7 +2,7 @@
 
 [WBS 1번](../docs/wbs.md#상세-wbs)의 완료 기준은 `multi_ppp_launch.py` 한 번으로 로봇팔과 고정된 MuJoCo v0 장면을 표시하고, Episode Manager가 임시 회차 10회의 시작·상태 전이·종료를 기록한 뒤 실행을 마치는 것이다. 아래 4개 단계는 모두 WBS 1번에 속한다.
 
-**단계 1·2·2.5 완료 · 다음 작업은 단계 3**. 회차 노드는 임시 작업 10회 후 종료하고 작업 노드는 대기한다. 다음에는 같은 런처에서 MuJoCo v0 장면과 회차 로그를 함께 확인한다.
+**단계 1·2·2.5·3 완료**. 단일 런처가 MuJoCo ros2_control, 작업 서버와 회차 실행기를 함께 시작한다. GUI viewer에는 standby 자세의 로봇팔과 고정 v0 장면이 표시되고, 회차 실행기가 임시 10회를 마친 뒤에도 viewer와 작업 서버는 유지된다.
 
 ## 단계 1. 런처에서 임시 회차 1회 실행
 
@@ -45,14 +45,16 @@ PPP_LOG_FILE=logs/episodes.log ros2 launch multi_ppp_bringup multi_ppp_launch.py
 
 ## 단계 3. MuJoCo v0 장면을 같은 런처에 연결
 
-- 정상 실행을 확인한 `mujoco_ros2_control` 데모의 실행 구성을 참고해, bringup에서 프로젝트의 `scenes/v0.xml`과 ROS 2 제어 설정을 사용하도록 연결한다. 장면이 참조하는 `_mycobot/robot.xml`과 메시 준비 절차는 README를 따른다.
-- 먼저 MuJoCo 실행 경로에서 v0 장면이 뜨는지 확인한다. 이어서 `ros2 launch multi_ppp_bringup multi_ppp_launch.py` 한 번으로 뷰어에 로봇팔과 고정 v0 배치가 보이고, 같은 실행의 터미널에 임시 10회 로그가 남는지 확인한다.
-- 회차 실행과 뷰어 종료 시점을 구분한다. `episode_runner`는 10회 후 종료하며, 뷰어는 장면을 확인할 수 있도록 유지하고 사용자가 런처를 종료하는 구성을 제안한다.
+- [x] `mujoco_ros2_control` 0.1.5 Jazzy 데모 구성을 참고해 bringup에 `scenes/v0.xml`, `robot_state_publisher`, ros2_control과 7축 위치 컨트롤러 설정을 연결했다. `standby` 키프레임을 초기 상태로 적용한다. CMake가 v0 XML과 생성된 `_mycobot/robot.xml` 및 메시를 패키지 share 경로에 설치한다.
+- [x] headless 통합시험에서 v0 MJCF 로드, 컨트롤러 활성화, `/joint_states`의 7개 관절과 회차 로그를 확인했다. `tests/test_task_manager.py`, `tests/test_episode_manager.py`, `tests/test_episode_runner.py` 10건 통과.
+- [x] GUI 기본 실행 `ros2 launch multi_ppp_bringup multi_ppp_launch.py`에서 `bottle-neck-pick-and-place-v0` viewer를 확인했다. 같은 실행에서 기본 10회가 완료된 뒤에도 MuJoCo와 작업 노드가 유지됐다.
+
+[MuJoCo 연동 설정](../src/multi_ppp_bringup/config/controllers.yaml) · [런처](../src/multi_ppp_bringup/launch/multi_ppp_launch.py)
 
 [v0 장면 준비 절차](../README.md#quick-start) · [MuJoCo 연동 구조](../docs/software.md#모듈과-책임-설명)
 
 ## WBS 1번 완료 체크
 
-- [ ] 런처 한 번으로 MuJoCo 뷰어에 로봇팔과 고정 v0 장면이 표시된다.
-- [ ] 같은 실행에서 회차 ID 1~10의 시작·상태 전이·종료 로그가 순서대로 기록된다.
+- [x] 런처 한 번으로 MuJoCo 뷰어에 로봇팔과 고정 v0 장면이 표시된다.
+- [x] 같은 실행에서 회차 ID 1~10의 시작·상태 전이·종료 로그가 순서대로 기록된다.
 - [x] 10회차 종료 후 `episode_runner`가 정상 종료한다. 단계 3에서는 뷰어가 계속 유지되는지도 확인한다.

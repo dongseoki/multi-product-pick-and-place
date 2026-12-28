@@ -66,15 +66,44 @@ def check_episodes(output):
 
 def test_launch_keeps_task_server_alive(tmp_path):
     path = tmp_path / "launch.txt"
-    with process(["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py"], path) as child:
-        wait_for(child, path, "process has finished cleanly")
+    with process(["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
+                  "headless:=true"], path) as child:
+        wait_for(child, path, "episode=10 end")
         check_episodes(path.read_text())
+        wait_for(child, path, "Configured and activated arm_position_controller")
         assert child.poll() is None
         result = subprocess.run(RUN + ["episode_runner"], capture_output=True, text=True, timeout=20)
         assert result.returncode == 0, result.stderr
         check_episodes(result.stderr)
     assert "Traceback" not in path.read_text()
-    assert path.read_text().count("process has finished cleanly") == 2
+    assert "Configured and activated arm_position_controller" in path.read_text()
+
+
+def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path):
+    path = tmp_path / "mujoco-launch.txt"
+    command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
+               "headless:=true", "episode_count:=2"]
+    with process(command, path) as child:
+        wait_for(child, path, "episode=2 end")
+        wait_for(child, path, "Configured and activated arm_position_controller")
+        result = subprocess.run(
+            ["ros2", "topic", "echo", "--once", "/joint_states",
+             "sensor_msgs/msg/JointState"],
+            capture_output=True, text=True, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+        joint_states = result.stdout
+        for name in (
+            "joint2_to_joint1", "joint3_to_joint2", "joint4_to_joint3",
+            "joint5_to_joint4", "joint6_to_joint5", "joint6output_to_joint6",
+            "gripper_controller",
+        ):
+            assert name in joint_states
+        assert child.poll() is None
+    output = path.read_text()
+    assert "v0.xml" in output
+    assert "episode=2 end" in output
+    assert "Error" not in output
 
 
 def test_missing_server():

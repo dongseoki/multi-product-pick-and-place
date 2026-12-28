@@ -51,13 +51,15 @@ uv run --locked python -m pytest -q tests/test_vision_targets.py -o log_cli=true
 
 ### ros2 launcher 실행
 
-두 프로세스가 [ExecuteTask Action](src/multi_ppp_interfaces/action/ExecuteTask.action)으로 통신한다. 회차 실행기는 임시 작업 10회를 마치면 종료한다. 작업 서버는 다음 요청을 기다리므로 런처를 종료하려면 Ctrl+C를 누른다. [재실행과 시험 방법](unofficial-docs/wbs-1-implementation-stages.md#단계-25-ros-2-노드-분리와-action-통신)
+런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면을 설치하려면 먼저 README Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
 
 ```sh
 source /opt/ros/jazzy/setup.bash
 colcon build --base-paths src
 source install/setup.bash
 ros2 launch multi_ppp_bringup multi_ppp_launch.py
+# GUI 없는 환경에서는 다음 명령을 사용한다.
+ros2 launch multi_ppp_bringup multi_ppp_launch.py headless:=true
 ```
 
 ### Docker 개발 환경에서 실행

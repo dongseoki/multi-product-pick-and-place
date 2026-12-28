@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="multi_ppp_v0">
+  <xacro:arg name="mujoco_model" default=""/>
+  <xacro:arg name="headless" default="false"/>
+
+  <!-- MuJoCo renders the robot from the MJCF; this chain declares ROS joints. -->
+  <link name="base"/>
+  <link name="link_1"/>
+  <link name="link_2"/>
+  <link name="link_3"/>
+  <link name="link_4"/>
+  <link name="link_5"/>
+  <link name="link_6"/>
+  <link name="gripper"/>
+  <joint name="joint2_to_joint1" type="continuous">
+    <parent link="base"/><child link="link_1"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="joint3_to_joint2" type="continuous">
+    <parent link="link_1"/><child link="link_2"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="joint4_to_joint3" type="continuous">
+    <parent link="link_2"/><child link="link_3"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="joint5_to_joint4" type="continuous">
+    <parent link="link_3"/><child link="link_4"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="joint6_to_joint5" type="continuous">
+    <parent link="link_4"/><child link="link_5"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="joint6output_to_joint6" type="continuous">
+    <parent link="link_5"/><child link="link_6"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="gripper_controller" type="continuous">
+    <parent link="link_6"/><child link="gripper"/><axis xyz="0 0 1"/>
+  </joint>
+
+  <ros2_control name="MujocoSystem" type="system">
+    <hardware>
+      <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
+      <param name="mujoco_model">$(arg mujoco_model)</param>
+      <param name="headless">$(arg headless)</param>
+      <param name="initial_keyframe">standby</param>
+    </hardware>
+    <joint name="joint2_to_joint1">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="joint3_to_joint2">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="joint4_to_joint3">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="joint5_to_joint4">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="joint6_to_joint5">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="joint6output_to_joint6">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="gripper_controller">
+      <command_interface name="position"/><state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+</robot>
