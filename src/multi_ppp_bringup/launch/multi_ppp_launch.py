@@ -13,7 +13,9 @@ from launch_ros.parameter_descriptions import ParameterValue, ParameterFile
 def launch_setup(context, *args, **kwargs):
     """Build nodes with installed scene and controller configuration paths."""
     share = Path(get_package_share_directory('multi_ppp_bringup'))
+    # MuJoCo 장면 파일: 월드, 환경, 물체와 로봇 배치를 정의합니다.
     scene = share / 'scenes' / 'v0.xml'
+    # ROS 로봇 설명 파일: 링크·관절 구조를 정의하며 Xacro로 처리합니다.
     description_file = share / 'config' / 'v0.urdf.xacro'
     controllers_file = share / 'config' / 'controllers.yaml'
     headless = LaunchConfiguration('headless').perform(context)
@@ -39,7 +41,7 @@ def launch_setup(context, *args, **kwargs):
     control_node = Node(
         package='mujoco_ros2_control',
         executable='ros2_control_node',
-        name='controller_manager',
+        name='mujoco_ros2_control_node',
         output='screen',
         emulate_tty=True,
         parameters=[
@@ -52,7 +54,10 @@ def launch_setup(context, *args, **kwargs):
         Node(
             package='controller_manager',
             executable='spawner',
-            arguments=[name, '--param-file', str(controllers_file)],
+            arguments=[
+                name, '--controller-manager', '/mujoco_ros2_control_node',
+                '--param-file', str(controllers_file),
+            ],
             output='screen',
         )
         for name in ('joint_state_broadcaster', 'arm_position_controller')
