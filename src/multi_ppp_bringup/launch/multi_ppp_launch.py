@@ -41,7 +41,6 @@ def launch_setup(context, *args, **kwargs):
     control_node = Node(
         package='mujoco_ros2_control',
         executable='ros2_control_node',
-        name='mujoco_ros2_control_node',
         output='screen',
         emulate_tty=True,
         parameters=[
@@ -55,7 +54,7 @@ def launch_setup(context, *args, **kwargs):
             package='controller_manager',
             executable='spawner',
             arguments=[
-                name, '--controller-manager', '/mujoco_ros2_control_node',
+                name, '--controller-manager', '/controller_manager',
                 '--param-file', str(controllers_file),
             ],
             output='screen',

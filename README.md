@@ -51,15 +51,18 @@ uv run --locked python -m pytest -q tests/test_vision_targets.py -o log_cli=true
 
 ### ros2 launcher 실행
 
-런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면을 설치하려면 먼저 README Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
+런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면을 설치하려면 먼저 README Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. `PPP_LOG_FILE`은 프로젝트 회차 로그를, `ROS_LOG_DIR`은 ROS 2 노드 로그를 저장한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
 
 ```sh
 source /opt/ros/jazzy/setup.bash
 colcon build --base-paths src
 source install/setup.bash
-ros2 launch multi_ppp_bringup multi_ppp_launch.py
+mkdir -p logs/ros
+PPP_LOG_LEVEL=INFO PPP_LOG_FILE=logs/episodes.log ROS_LOG_DIR=logs/ros \
+  ros2 launch multi_ppp_bringup multi_ppp_launch.py
 # GUI 없는 환경에서는 다음 명령을 사용한다.
-ros2 launch multi_ppp_bringup multi_ppp_launch.py headless:=true
+PPP_LOG_LEVEL=INFO PPP_LOG_FILE=logs/episodes.log ROS_LOG_DIR=logs/ros \
+  ros2 launch multi_ppp_bringup multi_ppp_launch.py headless:=true
 ```
 
 ### Docker 개발 환경에서 실행

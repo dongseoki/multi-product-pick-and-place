@@ -86,6 +86,12 @@ def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path):
     with process(command, path) as child:
         wait_for(child, path, "episode=2 end")
         wait_for(child, path, "Configured and activated arm_position_controller")
+        nodes = subprocess.run(
+            ["ros2", "node", "list"], capture_output=True, text=True, timeout=10,
+        )
+        assert nodes.returncode == 0, nodes.stderr
+        assert nodes.stdout.splitlines().count("/controller_manager") == 1
+        assert "/mujoco_ros2_control_node" in nodes.stdout.splitlines()
         result = subprocess.run(
             ["ros2", "topic", "echo", "--once", "/joint_states",
              "sensor_msgs/msg/JointState"],
