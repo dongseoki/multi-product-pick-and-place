@@ -82,6 +82,34 @@ fi
 
 대화 내용을 Vault에 저장하는 기능까지 사용하려면 에이전트에 `obsidian-save` 스킬도 설치한다.
 
+### 그림으로 이해하기
+
+이 저장소에서 Codex를 열고 `$explain-with-diagrams` 뒤에 **파일과 함수명** 또는 **궁금한 주제**를 적는다. [그림으로 이해하기 스킬](.agents/skills/explain-with-diagrams/SKILL.md)은 기본적으로 고등학생이 따라갈 수 있게 한국어로 설명한다.
+
+```text
+$explain-with-diagrams @src/calibration.py View.project에서 왜 깊이로 나누는지 설명해 줘.
+$explain-with-diagrams @src/release_check.py 개방 명령과 실제 해제 시점의 차이를 시간축에 그려 줘.
+$explain-with-diagrams 10회 중 9회 안착해도 불합격하는 경우를 합격 사례와 비교해 줘.
+```
+
+결과는 [unofficial-docs/](unofficial-docs/)의 Markdown 문서와 [images/](unofficial-docs/images/)의 SVG 그림으로 저장된다. 문서 미리보기에서 그림을 볼 수 있다. 기존 문서를 보완하려면 해당 문서와 원하는 변경점을 지정한다.
+
+```text
+$explain-with-diagrams @unofficial-docs/on_plane.md 카메라가 기울어진 경우를 보여 주는 그림을 추가해 줘.
+```
+
+### 코드 주석 작성
+
+이 저장소에서 `$explain-code-comments` 뒤에 **Python 파일과 함수·클래스 이름** 또는 주석을 다듬을 범위를 적는다. [코드 주석 작성 스킬](.agents/skills/explain-code-comments/SKILL.md)은 `src/rgb_camera.py`처럼 입력과 반환값의 단위·조건, 동작 이유, 실제 값이 들어간 호출 예시를 확인해 한국어 docstring과 주석을 작성한다.
+
+```text
+$explain-code-comments @src/rgb_camera.py robot_joint_ids의 Args, Returns, Raises와 상세 설명 형식으로 보완해 줘.
+$explain-code-comments @src/calibration.py View.project에 입력 단위, 반환 좌표 예시, 투영식을 설명하는 docstring을 추가해 줘.
+$explain-code-comments @src/release_check.py 상태 전이와 경계 조건을 숫자 예시를 넣어 설명해 줘.
+```
+
+완성 예시로 [병 밑면의 네 끝 구하기](unofficial-docs/bottom_bounds.md)와 [사진 속 한 점을 로봇 좌표로 바꾸기](unofficial-docs/on_plane.md)를 볼 수 있다.
+
 ## 폴더 구조
 
 - [`docs/`](docs/) — 강의 산출물, 작업 체크리스트, 실험 기록, 발표 자료
