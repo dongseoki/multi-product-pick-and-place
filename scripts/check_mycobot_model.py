@@ -1,5 +1,6 @@
 """지정된 리비전의 제조사 모델을 MuJoCo로 가져와 기구학을 점검한다."""
 
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from math import dist
 from pathlib import Path
@@ -9,6 +10,7 @@ from xml.etree import ElementTree as ET
 
 import mujoco
 
+logger = logging.getLogger(__name__)
 REVISION = "25bec49559ba119395f4d335d3da230bdad494d8"
 SOURCE = f"https://raw.githubusercontent.com/elephantrobotics/mycobot_ros2/{REVISION}"
 URDF = "mycobot_description/urdf/mycobot_280_m5/mycobot_280_m5_adaptive_gripper.urdf"
@@ -25,6 +27,7 @@ def prepare_urdf(directory: Path) -> tuple[Path, ET.Element]:
 
     # 제조사 URDF를 내려받고 메시 경로와 고정 링크를 유지하도록 가져오기 옵션을 지정한다.
     path = directory / "mycobot.urdf"
+    logger.info("event=download_urdf revision=%s path=%s", REVISION, URDF)
     urlretrieve(f"{SOURCE}/{URDF}", path)
     tree = ET.parse(path)
     robot = tree.getroot()
@@ -44,6 +47,7 @@ def prepare_urdf(directory: Path) -> tuple[Path, ET.Element]:
         """COLLADA 메시를 내려받아 단위 정보를 반영한 OBJ로 저장한다."""
         obj = directory / converted[source]
         dae = obj.with_suffix(".dae")
+        logger.debug("event=convert_mesh source=%s output=%s", source, obj.name)
         urlretrieve(f"{SOURCE}/{source}", dae)
         unit = ET.parse(dae).find("c:asset/c:unit", COLLADA_NS)
         geometry = trimesh.load_scene(dae).to_geometry()
@@ -134,4 +138,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from logging_config import setup_logging
+
+    setup_logging()
     main()

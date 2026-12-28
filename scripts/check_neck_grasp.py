@@ -1,5 +1,6 @@
 """지정된 리비전의 myCobot 모델로 병목 파지, 들어 올리기, 유지 동작을 한 차례 시뮬레이션한다."""
 
+import logging
 from argparse import ArgumentParser
 from dataclasses import dataclass, field
 from math import cos, sin, tau
@@ -11,6 +12,8 @@ from xml.etree import ElementTree as ET
 import mujoco
 
 from check_mycobot_model import DRIVE, prepare_urdf
+
+logger = logging.getLogger(__name__)
 
 # 병 한 개를 시험할 때 사용하는 팔 자세. 제조사 관절 순서대로 라디안 값을 나열한다.
 START = (-0.00625177, -1.62534365, 2.17351433, -0.55637027, 0.00625150, -0.00005529)
@@ -327,7 +330,9 @@ def main() -> int:
     with TemporaryDirectory(prefix="mycobot-grasp-") as scratch:
         urdf, source = prepare_urdf(Path(scratch))
         model, arm, coupled = configure_model(urdf, source)
+        logger.info("event=grasp_start timestep_s=%s min_lift_m=%s", DT, MIN_LIFT_M)
         result = run_trial(model, arm, coupled, trace)
+        logger.info("event=grasp_end passed=%s", result.passed)
         print_result(model, result)
         if trace is not None:
             show_replay(model, trace)
@@ -335,4 +340,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from logging_config import setup_logging
+
+    setup_logging()
     raise SystemExit(main())

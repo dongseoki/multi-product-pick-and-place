@@ -1,12 +1,15 @@
 """v0 대기 자세의 작업 RGB로 직립 병의 현재·안착 후 병목 중심을 추정한다."""
 
+import logging
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
-from .calibration import Calibration, View
+from .calibration import Calibration, InvalidFrameError, View
 from .rgb_camera import Frame
+
+logger = logging.getLogger(__name__)
 
 PICK_FLOOR = -0.012
 CELL_FLOOR = -0.007
@@ -309,7 +312,18 @@ def _estimate(frame, calibration, name, episode_id, now_s, max_age_s):
             https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
     """
     invalid = Target(None if frame is None else frame.time_s)
-    if frame is None or frame.camera_id != name:
+    if frame is None:
+        logger.debug(
+            "event=target_rejected episode=%s camera=%s sim_time_s=%s reason=frame_missing",
+            episode_id, name, now_s,
+        )
+        return invalid
+    if frame.camera_id != name:
+        logger.debug(
+            "event=target_rejected episode=%s camera=%s frame_time_s=%s "
+            "reason=camera_mismatch actual_camera=%s",
+            episode_id, name, frame.time_s, frame.camera_id,
+        )
         return invalid
     try:
         view = calibration.view(
@@ -318,16 +332,39 @@ def _estimate(frame, calibration, name, episode_id, now_s, max_age_s):
         pick = name == "pickup_view"
         floor = PICK_FLOOR if pick else CELL_FLOOR
         caps = _caps(frame.rgb, view, floor)
-        if len(caps) != (1 if pick else 3):
+        expected = 1 if pick else 3
+        if len(caps) != expected:
+            logger.debug(
+                "event=target_rejected episode=%s camera=%s frame_time_s=%s "
+                "reason=cap_count_mismatch expected=%d detected=%d",
+                episode_id, name, frame.time_s, expected, len(caps),
+            )
             return invalid
         xy, error = caps[0] if pick else _empty_cell(frame.rgb, view, caps)
-    except ValueError:
+    except InvalidFrameError:
+        return invalid
+    except ValueError as exc:
+        logger.debug(
+            "event=target_rejected episode=%s camera=%s frame_time_s=%s reason=%s",
+            episode_id, name, frame.time_s, exc,
+        )
         return invalid
     if not 0 <= error <= LIMIT:
+        logger.debug(
+            "event=target_rejected episode=%s camera=%s frame_time_s=%s "
+            "reason=invalid_error error_mm=%.4f limit_mm=%.4f",
+            episode_id, name, frame.time_s, error * 1000, LIMIT * 1000,
+        )
         return invalid
-    return Target(
+    target = Target(
         frame.time_s, (float(xy[0]), float(xy[1]), floor + NECK_HEIGHT), float(error)
     )
+    logger.debug(
+        "event=target_estimated episode=%s camera=%s frame_time_s=%s "
+        "detected=%d position_m=%s error_mm=%.4f",
+        episode_id, name, frame.time_s, len(caps), target.position_m, error * 1000,
+    )
+    return target
 
 
 def estimate_pick(

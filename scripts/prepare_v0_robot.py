@@ -1,5 +1,6 @@
 """Build the local manufacturer robot include for scenes/v0.xml."""
 
+import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
@@ -7,6 +8,7 @@ from xml.etree import ElementTree as ET
 from check_mycobot_model import prepare_urdf
 from check_neck_grasp import configure_model
 
+logger = logging.getLogger(__name__)
 OUTPUT = Path(__file__).resolve().parents[1] / "scenes" / "_mycobot"
 
 
@@ -51,6 +53,7 @@ def main() -> None:
                 add_wrist_camera(section)
             include.append(section)
 
+        logger.info("event=write_robot_assets output=%s", OUTPUT)
         OUTPUT.mkdir(exist_ok=True)
         for mesh in include.iter("mesh"):
             file = mesh.get("file")
@@ -64,4 +67,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from logging_config import setup_logging
+
+    setup_logging()
     main()

@@ -180,3 +180,51 @@ def test_support_at_timeout_and_wall_contact():
     check.observe(sample(1.125, 0, floor_support="TARGET", box_wall_contact=True))
     check.observe(sample(2.125, 0, floor_support="TARGET"))
     assert check.seated and check.box_wall_contact and not check.stopped
+
+
+def test_log_only_observed_changes(caplog):
+    """접촉과 안착이 여러 스텝 지속되어도 사건마다 한 줄만 기록한다."""
+    caplog.set_level("INFO", logger="src.release_check")
+    check = ReleaseMonitor(
+        target_bounds=(0, 0.07, 0, 0.07), floor_z=0, support_timeout_s=0.125,
+        episode_id=8,
+    )
+    check.observe(sample(0, gripper_support=True, open_applied=True))
+    for t in (1, 1.001, 2, 2.001):
+        check.observe(sample(t, 0, state="S8", floor_support="TARGET", box_wall_contact=True))
+    assert check.seated
+    for event in ("state_transition", "box_wall_contact", "release", "seated"):
+        message, = [m for m in caplog.messages if f"event={event}" in m]
+        assert "episode=8" in message and "sim_time_s=" in message
+    assert "from=S7 to=S8" in caplog.text
+    assert len(caplog.records) == 4
+
+
+def test_log_all_stop_reasons_once(caplog):
+    """중단 스텝의 모든 위반과 실제 낙하량을 같은 오류에 남긴다."""
+    check = monitor()
+    check.observe(sample(1))
+    for t in (1.1, 1.2):
+        assert check.observe(sample(t, -0.003, print_contact=True, neighboring_bottle_contact=True))
+    error, = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert "R-01,R-02,R-04" in error and "drop_m=0.006" in error
+    assert "state=S7" in error and "sim_time_s=1.1" in error
+
+
+def test_log_support_timeout_once(caplog):
+    """바닥 지지 없이 계속되어도 안착 실패는 처음에만 기록한다."""
+    check = monitor()
+    for t in (1, 1.2, 1.3):
+        check.observe(sample(t))
+    warning, = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "support_timeout" in warning
+
+
+def test_transition_duration_uses_first_observation(caplog):
+    """상태를 관측한 기간은 첫 관측 시각부터 다음 상태 관측까지다."""
+    caplog.set_level("INFO", logger="src.release_check")
+    check = ReleaseMonitor(target_bounds=(0, 0.07, 0, 0.07), floor_z=0, support_timeout_s=0.1)
+    for t, state in [(5, "S1"), (5.1, "S1"), (5.25, "S2"), (5.75, "S3")]:
+        check.observe(sample(t, state=state))
+    first, second = caplog.messages
+    assert "observed_s=0.25" in first and "observed_s=0.50" in second

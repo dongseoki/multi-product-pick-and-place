@@ -7,7 +7,6 @@ import pytest
 from src.judge import TrialResult, judge_cycle_time, judge_episode
 from src.release_check import ReleaseMonitor, TrialSample
 
-
 SUCCESS = TrialResult(
     print_contact=False,
     dropped=False,
@@ -78,3 +77,12 @@ def test_allowed_drop_without_seating_counts_as_one_miss():
     assert not miss.dropped and not miss.seated
     assert judge_episode([SUCCESS] * 9 + [miss])
     assert not judge_episode([SUCCESS] * 8 + [miss] * 2)
+
+
+def test_judgment_log_includes_counts(caplog):
+    """최종 판정에 안착 횟수와 금지 사건 유무를 함께 기록한다."""
+    with caplog.at_level("INFO", logger="src.judge"):
+        assert not judge_episode([SUCCESS] * 9 + [replace(SUCCESS, dropped=True)])
+    summary, = caplog.messages
+    assert "seated=10" in summary and "prohibited=True" in summary
+    assert "passed=False" in summary

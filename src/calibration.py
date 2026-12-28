@@ -1,11 +1,18 @@
 """v0 핀홀 카메라. 베이스 좌표는 월드와 일치하며 길이 단위는 m다."""
 
+import logging
 from dataclasses import dataclass
 
 import mujoco as mj
 import numpy as np
 
 from .rgb_camera import CAMERAS, Frame, robot_joints
+
+logger = logging.getLogger(__name__)
+
+
+class InvalidFrameError(ValueError):
+    """Frame.valid에서 이미 거부 사유를 기록한 입력이다."""
 
 
 @dataclass(frozen=True)
@@ -268,7 +275,7 @@ class Calibration:
                 https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
         """
         if not frame.valid(episode_id, now_s, max_age_s):
-            raise ValueError("invalid or stale camera frame")
+            raise InvalidFrameError("invalid or stale camera frame")
         name = frame.camera_id
         origin, rotation = self._mounts[name]
         if name == "wrist_view":
@@ -281,4 +288,9 @@ class Calibration:
         fovy = np.deg2rad(self._model.camera(name).fovy[0])
         f = 0.5 * h / np.tan(0.5 * fovy)
         k = np.array([[f, 0, (w - 1) / 2], [0, f, (h - 1) / 2], [0, 0, 1]])
+        logger.debug(
+            "event=view_calibrated episode=%s camera=%s frame_time_s=%.6f "
+            "focal_px=%.3f origin_m=%s",
+            episode_id, name, frame.time_s, f, origin,
+        )
         return View(k, origin.copy(), rotation.copy())

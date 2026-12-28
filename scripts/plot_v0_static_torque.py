@@ -1,16 +1,18 @@
 """v0 로봇팔이 100 g 병을 들고 정지할 때 필요한 관절 토크를 계산하고 그린다."""
 
+import logging
 from argparse import ArgumentParser
 from pathlib import Path
 
 import mujoco
 import numpy as np
-from matplotlib import pyplot as plt
-from matplotlib.font_manager import get_font_names
-
 from check_neck_grasp import BOTTLE
 from check_v0_layout import check_layout
 from check_v0_scene import SCENE
+from matplotlib import pyplot as plt
+from matplotlib.font_manager import get_font_names
+
+logger = logging.getLogger(__name__)
 
 
 def static_torques(model, data, joint_ids):
@@ -116,6 +118,7 @@ def main():
         "--output", type=Path, default=SCENE.parent.parent / "docs" / "v0-static-torque.png",
     )
     args = parser.parse_args()
+    logger.info("event=static_torque scene=%s output=%s", SCENE, args.output)
     torques = collect_torques()
     for label, (arm, payload) in torques.items():
         print(f"\n{label} [N·m]    Arm/gripper   Bottle      Total")
@@ -127,4 +130,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from logging_config import setup_logging
+
+    setup_logging()
     main()

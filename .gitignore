@@ -310,6 +310,8 @@ $RECYCLE.BIN/
 !/scripts/
 /scripts/*
 !/scripts/plot_v0_static_torque.py
+!/scripts/logging_config.py
+/logs/
 pyvenv.cfg
 .venv
 pip-selfcheck.json

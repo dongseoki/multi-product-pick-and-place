@@ -1,5 +1,6 @@
 """한 회차의 시험 측 물리 관측으로 해제와 안착을 판정한다."""
 
+import logging
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite, sqrt
@@ -7,6 +8,7 @@ from typing import Literal
 
 from src.judge import TrialResult
 
+logger = logging.getLogger(__name__)
 MAX_DROP_M = 0.005
 Bounds = tuple[float, float, float, float]
 
@@ -84,14 +86,19 @@ def classify_release(sample: ReleaseSample) -> ReleaseKind:
 class ReleaseMonitor:
     """회차마다 새로 만들고 접근부터 복귀까지 매 물리 스텝 observe를 호출한다."""
 
-    def __init__(self, *, target_bounds: Bounds, floor_z: float, support_timeout_s: float):
+    def __init__(
+        self, *, target_bounds: Bounds, floor_z: float, support_timeout_s: float,
+        episode_id: int | str | None = None,
+    ):
         """안착 경계와 지지 대기 제한을 설정하고 회차 관측 상태를 초기화한다."""
         if not isfinite(support_timeout_s) or support_timeout_s < 0:
             raise ValueError("첫 지지 대기 제한은 0 이상의 유한한 초 단위 값이어야 합니다.")
+        self.episode_id = episode_id
         self.target_bounds = target_bounds
         self.floor_z = floor_z
         self.support_timeout_s = support_timeout_s
         self.history: list[StepRecord] = []
+        self._state_since_s = 0.0
         self.violations: set[str] = set()
         self.box_wall_contact = False
         self.release: ReleaseSample | None = None
@@ -123,9 +130,24 @@ class ReleaseMonitor:
         inside = left <= x0 <= x1 <= right and lower <= y0 <= y1 <= upper
         gap = sample.bottle_bottom_z - self.floor_z
 
+        if not self.history:
+            self._state_since_s = sample.time_s
+        elif self.history[-1].sample.state != sample.state:
+            logger.info(
+                "event=state_transition episode=%s from=%s to=%s sim_time_s=%.6f observed_s=%.6f",
+                self.episode_id, self.history[-1].sample.state, sample.state, sample.time_s,
+                sample.time_s - self._state_since_s,
+            )
+            self._state_since_s = sample.time_s
+
         # R 번호는 docs/requirements.md의 '요구사항 표'에 정의되어 있다.
         # R-06은 박스 벽에 한 번이라도 닿았는지 진단용으로만 기록한다.
-        self.box_wall_contact |= sample.box_wall_contact
+        if sample.box_wall_contact and not self.box_wall_contact:
+            self.box_wall_contact = True
+            logger.info(
+                "event=box_wall_contact episode=%s state=%s sim_time_s=%.6f",
+                self.episode_id, sample.state, sample.time_s,
+            )
         # R-01은 로봇팔이나 그리퍼가 대상 병 몸통(인쇄면)에 닿으면 위반이다.
         if sample.print_contact:
             self.violations.add("R-01")
@@ -154,6 +176,13 @@ class ReleaseMonitor:
                 self.release.time_s if self.release else None, self.drop_m,
             )
         )
+        if self.stopped:
+            logger.error(
+                "event=violation episode=%s state=%s sim_time_s=%.6f violations=%s "
+                "gap_m=%.6f drop_m=%.6f box_wall_contact=%s",
+                self.episode_id, sample.state, sample.time_s, ",".join(sorted(self.violations)),
+                gap, self.drop_m, self.box_wall_contact,
+            )
         return self.stopped
 
     def _observe_placement(self, sample: TrialSample, gap: float, inside: bool) -> None:
@@ -167,6 +196,12 @@ class ReleaseMonitor:
                 sample.time_s, sample.state, self._open_s, gap, inside, supported
             )
             self.kind = classify_release(self.release)
+            logger.info(
+                "event=release episode=%s state=%s sim_time_s=%.6f kind=%s "
+                "gap_m=%.6f inside=%s open_s=%s floor_support=%s",
+                self.episode_id, sample.state, sample.time_s, self.kind,
+                gap, inside, self._open_s, sample.floor_support,
+            )
 
         if self.first_support_s is None:
             # 해제 위치에서 가장 많이 내려간 거리를 첫 바닥 지지 스텝까지 기록한다.
@@ -185,8 +220,13 @@ class ReleaseMonitor:
 
             # R-03(목표 칸 안착)은 해제 후 제한시간 안에 첫 바닥 지지를 받아야 한다.
             # 시간 초과로 안착에 실패해도 첫 지지까지는 매 스텝 낙하량을 계속 확인한다.
-            if sample.time_s > self.release.time_s + self.support_timeout_s:
+            if not self.seat_failed and sample.time_s > self.release.time_s + self.support_timeout_s:
                 self.seat_failed = True
+                logger.warning(
+                    "event=seat_failed episode=%s state=%s sim_time_s=%.6f "
+                    "reason=support_timeout limit_s=%s",
+                    self.episode_id, sample.state, sample.time_s, self.support_timeout_s,
+                )
             if self.first_support_s is None:
                 return
 
@@ -197,8 +237,17 @@ class ReleaseMonitor:
         # 첫 지지부터 1초 동안 목표 칸 바닥이 병을 받치고 밑면 전체가 칸 안에 있어야 한다.
         if sample.floor_support != "TARGET" or not inside:
             self.seat_failed = True
+            logger.warning(
+                "event=seat_failed episode=%s state=%s sim_time_s=%.6f "
+                "floor_support=%s inside=%s",
+                self.episode_id, sample.state, sample.time_s, sample.floor_support, inside,
+            )
         elif sample.time_s >= self.first_support_s + 1.0:
             self.seated = True
+            logger.info(
+                "event=seated episode=%s state=%s sim_time_s=%.6f drop_m=%.6f",
+                self.episode_id, sample.state, sample.time_s, self.drop_m,
+            )
 
     def result(self, *, elapsed_s: float) -> TrialResult:
         """대기 자세로 복귀한 완료 회차만 기존 집계 형식으로 변환한다."""

@@ -1,7 +1,10 @@
 """시험 관측 기록에 D03 합격 기준을 적용한다."""
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ def judge_episode(trials: Sequence[TrialResult]) -> bool:
     """
     # R-01~R-04: 사전에 정한 10개 좌표의 회차 결과가 모두 필요하다.
     if len(trials) != 10:
+        logger.info("event=judgment trials=%d expected=10 passed=False", len(trials))
         return False
 
     # R-01 / T-01, R-02 / T-02, R-04 / T-04: 금지 사건 한 번이면 불합격이다.
@@ -46,7 +50,13 @@ def judge_episode(trials: Sequence[TrialResult]) -> bool:
         for trial in trials
     )
     # R-03 / T-03: 목표 칸 안착은 10회 중 9회 이상이어야 한다.
-    return not prohibited_event and sum(trial.seated for trial in trials) >= 9
+    seated = sum(trial.seated for trial in trials)
+    passed = not prohibited_event and seated >= 9
+    logger.info(
+        "event=judgment trials=10 seated=%d prohibited=%s passed=%s",
+        seated, prohibited_event, passed,
+    )
+    return passed
 
 
 def judge_cycle_time(trial: TrialResult, limit_s: float | None = None) -> bool | None:

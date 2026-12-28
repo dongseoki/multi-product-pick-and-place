@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="443" viewBox="0 0 880 443" role="img" aria-labelledby="title desc">
+  <title id="title">병을 오른쪽으로 8 mm 옮기면 밑면 끝은 어디까지 갈까?</title>
+  <desc id="desc">정사각형 목표 칸은 두 축 모두 2.5에서 67.5 mm까지다. 반지름 25 mm인 병의 중심을 35에서 43 mm로 옮기면 오른쪽 끝이 60에서 68 mm로 이동한다.</desc>
+  <style>
+    text {font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',NanumGothic,sans-serif;fill:#183147;font-size:18px;text-anchor:middle}
+    .heading {font-size:22px;font-weight:bold}
+    .cell {fill:#f2f6fa;stroke:#354e63;stroke-width:2.5}
+    .bounds {fill:none;stroke:#11776d;stroke-width:2;stroke-dasharray:6 5}
+    .disk {fill:#cef1e8;stroke:#08766c;stroke-width:2.5}
+    .point {fill:#08675f}
+    .label {fill:#08675f;font-weight:bold}
+    .warn {fill:#af391a;font-weight:bold}
+  </style>
+  <rect width="880" height="443" fill="#fff" rx="14"/>
+  <path d="M440 24V419" stroke="#d5e0e7" stroke-width="2"/>
+  <text class="heading" x="220" y="37">칸 한가운데에 놓으면</text>
+  <text class="heading" x="660" y="37">오른쪽으로 8 mm 옮기면</text>
+  <g transform="translate(220 215)">
+    <rect class="cell" x="-130" y="-130" width="260" height="260"/>
+    <rect class="bounds" x="-100" y="-100" width="200" height="200"/>
+    <circle class="disk" r="100"/>
+    <path d="M0 0H100" stroke="#08766c" stroke-width="2"/>
+    <text x="46" y="-10">25</text>
+    <g class="point"><circle r="5"/><circle cx="-100" r="4"/><circle cx="100" r="4"/><circle cy="-100" r="4"/><circle cy="100" r="4"/></g>
+    <text x="0" y="29">(35, 35)</text>
+    <text x="0" y="-109" class="label">y₁ = 60</text>
+    <text x="0" y="122" class="label">y₀ = 10</text>
+    <path d="M-104 0H-145 M104 0H145" stroke="#08766c" stroke-width="1.5"/>
+    <text x="-172" y="-7" class="label">x₀</text>
+    <text x="-172" y="16" class="label">10</text>
+    <text x="172" y="-7" class="label">x₁</text>
+    <text x="172" y="16" class="label">60</text>
+  </g>
+  <g transform="translate(646 215)">
+    <rect class="cell" x="-130" y="-130" width="260" height="260"/>
+    <rect class="bounds" x="-68" y="-100" width="200" height="200"/>
+    <circle class="disk" cx="32" r="100"/>
+    <path d="M130 -130V130" stroke="#354e63" stroke-width="2" stroke-dasharray="4 3"/>
+    <circle cx="32" r="5" class="point"/>
+    <text x="32" y="29">(43, 35)</text>
+    <text x="32" y="-109" class="label">y₁ = 60</text>
+    <text x="32" y="122" class="label">y₀ = 10</text>
+    <circle cx="-68" r="4" class="point"/>
+    <path d="M-72 0H-145" stroke="#08766c" stroke-width="1.5"/>
+    <text x="-170" y="-7" class="label">x₀</text>
+    <text x="-170" y="16" class="label">18</text>
+    <text x="130" y="-141">칸 끝 67.5</text>
+    <circle cx="132" r="14" stroke="#c3461e" stroke-width="2" fill="none"/>
+    <path d="M132 0H158" stroke="#c3461e" stroke-width="2"/>
+    <circle cx="132" r="4" fill="#c3461e"/>
+    <text x="183" y="-7" class="warn">x₁</text>
+    <text x="183" y="16" class="warn">68</text>
+  </g>
+  <text x="220" y="383" class="label">오른쪽 여유 7.5 mm</text>
+  <text x="220" y="414">67.5 − 60 = 7.5</text>
+  <text x="660" y="383" class="warn">오른쪽으로 0.5 mm 벗어남</text>
+  <text x="660" y="414">68 − 67.5 = 0.5</text>
+</svg>

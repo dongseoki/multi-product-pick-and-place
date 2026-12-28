@@ -1,5 +1,6 @@
 """Check the v0 MJCF's occupancy and idle stability, with optional rendering."""
 
+import logging
 from argparse import ArgumentParser
 from math import atan2, cos, radians, sin
 from pathlib import Path
@@ -9,6 +10,7 @@ from zlib import compress, crc32
 import mujoco
 import numpy as np
 
+logger = logging.getLogger(__name__)
 SCENE = Path(__file__).resolve().parents[1] / "scenes" / "v0.xml"
 SUPPORTS = {
     "bottle_target": ("bottle_body", "support"),
@@ -615,8 +617,10 @@ def main() -> None:
     args = parser.parse_args()
     if not (SCENE.parent / "_mycobot" / "robot.xml").is_file():
         parser.error("Missing robot assets. Run scripts/prepare_v0_robot.py as described in docs/scene.md.")
+    logger.info("event=scene_check scene=%s", SCENE)
     spec, goal_bounds = build_scene_with_goals(SCENE)
     model = spec.compile()
+    logger.debug("event=scene_compiled timestep_s=%s cameras=%d", model.opt.timestep, model.ncam)
     data = check_scene(model)
     if args.camera_views:
         capture_views(args.camera_views)
@@ -656,4 +660,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from logging_config import setup_logging
+
+    setup_logging()
     main()

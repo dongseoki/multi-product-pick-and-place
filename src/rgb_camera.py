@@ -1,11 +1,13 @@
 """v0 작업용 RGB와 시뮬레이션 시각 기준의 관절 표본."""
 
+import logging
 from dataclasses import dataclass
 
 import cv2
 import mujoco as mj
 import numpy as np
 
+logger = logging.getLogger(__name__)
 CAMERAS = ("pickup_view", "packing_view", "wrist_view")
 
 
@@ -142,18 +144,35 @@ class Frame:
             or self.rgb.ndim != 3
             or self.rgb.shape[2] != 3
             or not self.rgb.size
-            or self.camera_id not in CAMERAS
-            or self.episode_id != episode_id
-            or not np.isfinite(max_age_s)
-            or not 0 <= now_s - self.time_s <= max_age_s
         ):
-            return False
-        if self.joints is None:
-            return self.camera_id != "wrist_view"
-        return self.joints.time_s == self.time_s and all(
+            reason = "invalid_rgb"
+        elif self.camera_id not in CAMERAS:
+            reason = "unknown_camera"
+        elif self.episode_id != episode_id:
+            reason = "episode_mismatch"
+        elif not np.isfinite(max_age_s) or max_age_s < 0:
+            reason = "invalid_max_age"
+        elif not 0 <= now_s - self.time_s <= max_age_s:
+            reason = "frame_expired" if now_s - self.time_s > max_age_s else "invalid_timestamp"
+        elif self.joints is None:
+            if self.camera_id != "wrist_view":
+                return True
+            reason = "joints_missing"
+        elif self.joints.time_s != self.time_s:
+            reason = "joint_time_mismatch"
+        elif not all(
             a.shape == (12,) and np.isfinite(a).all()
             for a in (self.joints.position, self.joints.velocity)
+        ):
+            reason = "invalid_joints"
+        else:
+            return True
+        logger.debug(
+            "event=frame_rejected episode=%s camera=%s reason=%s frame_episode=%s "
+            "frame_time_s=%s sim_time_s=%s max_age_s=%s",
+            episode_id, self.camera_id, reason, self.episode_id, self.time_s, now_s, max_age_s,
         )
+        return False
 
 
 class Camera:
@@ -204,6 +223,11 @@ class Camera:
         self.options.sitegroup[:] = 0
         self.options.geomgroup[5] = 0
         self.renderer = mj.Renderer(model, width=width, height=height)
+        self._seen: set[str] = set()
+        logger.info(
+            "event=camera_initialized episode=%s width_px=%d height_px=%d",
+            episode_id, width, height,
+        )
 
     def __enter__(self):
         """with 블록에서 사용할 카메라를 반환한다.
@@ -284,6 +308,13 @@ class Camera:
         mj.mj_forward(self.model, snap)
         self.renderer.update_scene(snap, camera=camera_id, scene_option=self.options)
         joints = JointSample(snap.time, snap.qpos[self.q], snap.qvel[self.v])
-        return Frame(
+        frame = Frame(
             self.renderer.render(), camera_id, self.episode_id, snap.time, joints
         )
+        if camera_id not in self._seen:
+            self._seen.add(camera_id)
+            logger.info(
+                "event=first_frame episode=%s camera=%s sim_time_s=%.6f",
+                self.episode_id, camera_id, snap.time,
+            )
+        return frame

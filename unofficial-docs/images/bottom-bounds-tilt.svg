@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="585" viewBox="0 0 880 585" role="img" aria-labelledby="title desc">
+  <title id="title">옆에서 본 병의 기울기와 위에서 본 밑면의 폭</title>
+  <desc id="desc">반지름이 25 mm인 병을 오른쪽으로 기울인다. 병 축을 나타내는 화살표가 오른쪽으로 0.6, 위로 0.8 향할 때 밑면의 가로 폭은 50 mm에서 40 mm로 줄고 세로 폭은 50 mm 그대로다.</desc>
+  <style>
+    text {font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',NanumGothic,sans-serif;fill:#183147;font-size:18px;text-anchor:middle}
+    .head {font-size:22px;font-weight:bold}
+    .axis {stroke:#315dba;stroke-width:3.5;fill:none}
+    .blue {fill:#224ea8;font-weight:bold}
+    .guide {fill:none;stroke:#64918e;stroke-width:1.8;stroke-dasharray:6 5}
+    .dim {stroke:#08766c;fill:none;stroke-width:2}
+    .green {fill:#08675f;font-weight:bold}
+  </style>
+  <defs>
+    <g id="bottle">
+      <path d="M-80 0V-110Q-80 -126 -55 -135L-29 -147V-174H29V-147L55 -135Q80 -126 80 -110V0Z" fill="#eef3f9" stroke="#53677b" stroke-width="2.5"/>
+      <rect x="-32" y="-186" width="64" height="19" rx="4" fill="#53677b"/>
+      <path d="M-80 0H80" stroke="#08766c" stroke-width="7" stroke-linecap="round"/>
+      <path d="M0 0V-146" class="axis"/>
+      <path d="M0 -155L-7 -139H7Z" fill="#315dba"/>
+      <circle r="5" fill="#08766c"/>
+    </g>
+  </defs>
+  <rect width="880" height="585" rx="14" fill="white"/>
+  <path d="M440 25V559" stroke="#d5e0e7" stroke-width="2"/>
+  <text x="220" y="38" class="head">똑바로 세운 병</text>
+  <text x="660" y="38" class="head">오른쪽으로 기울인 병</text>
+  <text x="72" y="101" class="green">옆에서</text>
+  <text x="72" y="423" class="green">위에서</text>
+  <g transform="translate(220 263)">
+    <path d="M-80 0V162 M80 0V162" class="guide"/>
+    <use href="#bottle" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#bottle"/>
+    <text x="33" y="-84" class="blue">축</text>
+    <text x="0" y="30" class="green">밑면</text>
+  </g>
+  <g transform="translate(619 244)">
+    <path d="M-64 -48V181 M64 48V181" class="guide"/>
+    <use transform="rotate(36.869898)" href="#bottle" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#bottle"/>
+    <path d="M0 -6V-120H85" fill="none" stroke="#315dba" stroke-width="2" stroke-dasharray="5 4"/>
+    <text x="28" y="-97" class="blue">0.6</text>
+    <text x="-25" y="-54" class="blue">0.8</text>
+    <path d="M5 0H64V45" class="guide"/>
+    <text x="55" y="-9" class="green">20 mm</text>
+    <text x="67" y="-52" class="blue">축</text>
+  </g>
+  <g transform="translate(220 425)">
+    <circle r="80" fill="#cef1e8" stroke="#08766c" stroke-width="2.5"/>
+    <path class="dim" d="M-80 0H80 M102 -80V80 M95 -80H109 M95 80H109"/>
+    <circle r="5" fill="#08766c"/>
+    <text x="0" y="-12" class="green">50 mm</text>
+    <text x="146" y="6">50 mm</text>
+    <text y="127" class="head">원</text>
+  </g>
+  <g transform="translate(619 425)">
+    <ellipse rx="64" ry="80" fill="#cef1e8" stroke="#08766c" stroke-width="2.5"/>
+    <path class="dim" d="M-64 0H64 M86 -80V80 M79 -80H93 M79 80H93"/>
+    <circle r="5" fill="#08766c"/>
+    <text x="0" y="-12" class="green">40 mm</text>
+    <text x="130" y="6">50 mm</text>
+    <text y="127" class="head">타원</text>
+  </g>
+</svg>

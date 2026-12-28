@@ -43,14 +43,18 @@ def test_frame_validity_and_bgr():
     assert not replace(frame, joints=replace(sample, time_s=0.999)).valid(7, 1.0, 0.02)
 
 
-def test_capture_snapshot(model):
+def test_capture_snapshot(model, caplog):
     """“test capture snapshot” 조건에서 기대하는 동작을 확인한다."""
+    caplog.set_level("INFO", logger="src.rgb_camera")
     data = mj.MjData(model)
     data.time = 0.25
     data.qpos[:6] = POSES[0]
     data.qvel[1] = 0.7
     with Camera(model, data, episode_id=4, width=640, height=360) as camera:
         frame = camera.capture("wrist_view")
+        camera.capture("wrist_view")
+        assert "event=camera_initialized" in caplog.text
+        assert caplog.text.count("event=first_frame") == 1
         data.qpos[:] = model.qpos0
         data.qvel[:] = 0
         assert frame.valid(4, 0.25, 0)

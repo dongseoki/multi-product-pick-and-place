@@ -1,6 +1,5 @@
 import logging
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -11,10 +10,9 @@ class EpisodeManager:
         self.environment = environment
         self.task_manager = task_manager
 
-    def run(self):
+    def run(self, episode_id=1):
         """한 애피소드 실행의 시작과 종료를 기록한다."""
-        episode_id = 1
-        logger.info("episode=%d start", episode_id)
+        logger.info("episode=%s start", episode_id)
 
         # TODO 애피소드 매니저 로직 구현.
         # for episode in range(100):
@@ -35,4 +33,4 @@ class EpisodeManager:
         #     # 5. 회차 결과 기록
         #     self.record_result(episode, result)
 
-        logger.info("episode=%d end", episode_id)
+        logger.info("episode=%s end", episode_id)

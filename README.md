@@ -23,6 +23,32 @@ uv run --locked python scripts/check_v0_scene.py --viewer
 - [`check_v0_scene.py`](scripts/check_v0_scene.py)는 장면을 불러와 병 4개의 배치, 목표 칸이 비어 있는지, 대기 1초 동안 병이 안정적으로 놓여 있는지를 검사한다. 검사를 통과하면 `--viewer` 옵션으로 대기 자세의 MuJoCo 뷰어를 연다. 터미널에서 검사 결과만 보려면 `--viewer`를 빼고 실행한다.
 
 예상 출력과 스크린샷 저장 방법은 [장면 v0 실행과 확인](docs/scene.md#장면-v0-실행과-확인)을 참고한다.
+
+### Python 실행 로그
+
+독립 실행 스크립트는 [공통 설정](scripts/logging_config.py)을 사용한다. 기본 로그 레벨은 `INFO`이고 진단 로그는 표준 오류(stderr), 검사 결과와 수치는 표준 출력(stdout)으로 보낸다.
+
+```bash
+# 장면 로드 정보와 물리 스텝을 터미널과 파일에서 확인한다.
+PPP_LOG_LEVEL=DEBUG PPP_LOG_FILE=logs/scene.log uv run --locked python scripts/check_v0_scene.py
+
+# 카메라와 검출 모듈의 로그를 pytest에서 실시간으로 확인한다.
+uv run --locked python -m pytest -q tests/test_vision_targets.py -o log_cli=true --log-cli-level=DEBUG
+```
+
+`PPP_LOG_LEVEL`은 `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` 중에서 선택한다. `PPP_LOG_FILE`을 지정하면 파일당 10 MiB, 백업 5개까지 저장한다. 여러 프로세스를 동시에 실행할 때는 서로 다른 파일을 지정한다.
+
+저장소 루트에서 새 Python 실행 코드를 작성할 때는 진입점에서 `from scripts.logging_config import setup_logging`으로 가져와 `setup_logging()`을 한 번 호출한다. 모듈은 `logging.getLogger(__name__)`을 사용하며 pytest 등에서 이미 설정한 핸들러를 유지한다.
+
+| 레벨 | 확인할 내용 |
+| --- | --- |
+| `DEBUG` | 영상 거부 사유, 카메라 보정값, 검출 개수·좌표·오차 |
+| `INFO` | 회차 시작·종료, 카메라별 첫 영상, 관측한 상태 전이, 최초 벽 접촉, 해제·안착, 시험 판정 |
+| `WARNING` | 바닥 지지 시간 초과, 지지 상실이나 경계 이탈에 따른 안착 실패 |
+| `ERROR` | 중단 스텝에서 동시에 관측한 금지 사건 코드와 낙하량, 후보 경로 검사 실패 |
+
+회차를 추적하려면 `EpisodeManager.run`, `Camera`, 영상 추정 함수와 `ReleaseMonitor`에 같은 `episode_id`를 전달한다. 로그 앞의 시각은 시스템 시각이며 `sim_time_s`는 시뮬레이션 시각이다. `state_transition`의 `observed_s`는 직전 상태를 처음 관측한 때부터 다음 상태를 관측할 때까지의 시간이다.
+
 ### ros2 launcher 실행
 ```sh
 source /opt/ros/jazzy/setup.bash

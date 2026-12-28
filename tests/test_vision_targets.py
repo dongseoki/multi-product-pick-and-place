@@ -142,3 +142,26 @@ def test_ambiguous_scene(scene, case):
         rgb = cv2.resize(rgb, (320, 180))
     result = estimate(Frame(rgb, name + "_view", 7, 1.25), calibration, **CLOCK)
     assert not result.valid and result.position_m is None
+
+
+def test_detection_diagnostics(scene, caplog):
+    """성공한 좌표와 영상이 거부된 이유를 구분하고 RGB 배열은 출력하지 않는다."""
+    _, _, calibration = scene
+    rgb = cv2.imread(str(ROOT / "docs/scene-v0-pickup-view.png"))[:, :, ::-1].copy()
+    frame = Frame(rgb, "pickup_view", 7, 1.25)
+    caplog.set_level("DEBUG", logger="src")
+    assert estimate_pick(frame, calibration, **CLOCK).valid
+    assert "focal_px=" in caplog.text and "position_m=" in caplog.text
+    assert "error_mm=" in caplog.text
+    for bad, reason in [
+        (None, "frame_missing"),
+        (replace(frame, camera_id="packing_view"), "camera_mismatch"),
+        (replace(frame, episode_id=6), "episode_mismatch"),
+        (replace(frame, time_s=1.0), "frame_expired"),
+        (replace(frame, rgb=np.zeros_like(rgb)), "cap_count_mismatch"),
+    ]:
+        caplog.clear()
+        assert not estimate_pick(bad, calibration, **CLOCK).valid
+        rejected, = [m for m in caplog.messages if "reason=" in m]
+        assert reason in rejected and "episode=7" in rejected
+        assert "camera=pickup_view" in rejected and "array(" not in caplog.text

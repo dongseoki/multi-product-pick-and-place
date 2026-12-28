@@ -1,5 +1,6 @@
 """v0 장면에서 픽 앤 플레이스 경로의 표본 자세마다 접촉을 검사한다."""
 
+import logging
 from argparse import ArgumentParser
 from collections.abc import Callable
 from itertools import product
@@ -12,6 +13,7 @@ import numpy as np
 from check_neck_grasp import BOTTLE, CLOSED, DRIVE, OPEN, START, Trial, vector
 from check_v0_scene import HAND_OFFSET, SCENE, SUPPORTS, bottle_bottom_waypoints, placement_xy_bounds, yaw_matrix
 
+logger = logging.getLogger(__name__)
 PICKUP_YAW = -pi / 2
 
 
@@ -66,6 +68,7 @@ def check_layout(
         model, data = shifted_layout(xml, data, *candidate)
     pickup = data.body(BOTTLE).xpos.copy()
     placement = data.site("target_cell_center").xpos.copy()
+    logger.debug("event=layout_targets pickup_m=%s placement_m=%s", pickup, placement)
     standby, raised, raised_place, turn = bottle_bottom_waypoints(pickup, placement)
     if candidate is not None:
         raised_place[:2] = placement[:2]
@@ -228,6 +231,7 @@ def check_candidate_layouts(xml: Path) -> int:
         try:
             check_layout(xml, candidate=candidate)
         except PathCheckError as error:
+            logger.error("event=path_failed case=%s reason=%s", name, error)
             print(f"FAIL CASE {name}: {error}")
             failures += 1
         else:
@@ -237,8 +241,13 @@ def check_candidate_layouts(xml: Path) -> int:
 
 
 if __name__ == "__main__":
+    from logging_config import setup_logging
+
+    setup_logging()
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--corners", action="store_true", help="검사 범위에 투입·배치 꼭짓점 16개 조합을 추가한다.")
-    if parser.parse_args().corners:
+    args = parser.parse_args()
+    logger.info("event=layout_check scene=%s corners=%s", SCENE, args.corners)
+    if args.corners:
         raise SystemExit(check_candidate_layouts(SCENE))
     check_layout(SCENE)
