@@ -10,3 +10,7 @@
        * `uv run --locked python scripts/check_v0_layout.py --corners`로 17개 경로의 통과 여부를 재검증하고, 실패가 남으면 원인과 지원 범위를 기록한다.
     * `scripts/check_v0_layout.py`의 `check_observer`, `horizontal_bound`에 대해서 이해하기.
        * check_observer 이후의 모든 코드 재확인필요.
+    * `episode_runner.py`, `task_runner.py`를 각 ROS 2 노드 파일의 `main()`으로 통합할지 검토한다.
+       * 현재 두 Runner는 각각 노드 하나만 초기화하고 실행한다. Node 파일에 실행 진입점을 두면 파일과 조립 계층을 줄일 수 있다.
+       * 실행 파일 이름과 `ros2 run` 명령을 유지할 필요, 노드 초기화·종료 책임, launch 실행과 단위시험 영향 범위를 확인한다.
+       * 통합하기로 결정하면 `episode_manager_node.py`, `task_manager_node.py`에 `main()`을 추가하고 `setup.py` 진입점과 launch 구성을 갱신한다. ROS 2 빌드, 전체 테스트, 서버 독립 유지 및 10회 Action 실행을 재검증한다.
