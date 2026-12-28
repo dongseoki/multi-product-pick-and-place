@@ -4,6 +4,52 @@
 ### 아키텍처
 ![무조코_한회차_실행흐름_target-software-architecture](무조코_한회차_실행흐름_target-software-architecture.png)
 
+```mermaid
+flowchart LR
+    subgraph COMMON[공통 소프트웨어]
+        Launcher[Launcher<br/>multi_pick_and_place_launcher.py] --> Episode[Episode Manager<br/>episode_manager.py]
+        Episode --> Task[Task Manager<br/>FSM, task_manager.py]
+        Stop[Episode Stop Monitor] --> Task
+        Task --> Perception[Perception]
+        Task --> Planner[Motion Planner]
+        Episode --> EnvInterface[Environment Interface]
+        Perception --> CameraInterface[Camera Interface]
+        Control[ros2_control]
+    end
+
+    subgraph SIM[Simulation]
+        SimEnv[Simulation Environment Manager]
+        VirtualCamera[Virtual Camera]
+        SimPlugin[MuJoCo Hardware Plugin]
+        MuJoCo[MuJoCo]
+        SimEnv --> MuJoCo
+        VirtualCamera --> MuJoCo
+        SimPlugin --> MuJoCo
+    end
+
+    subgraph REAL[Real World]
+        RealEnv[Real Environment Manager]
+        CameraDriver[Camera Driver]
+        RealPlugin[Real Hardware Plugin]
+        Physical[Physical Environment]
+        RealEnv --> Physical
+        CameraDriver --> Physical
+        RealPlugin --> Physical
+    end
+
+    EnvInterface --> SimEnv
+    EnvInterface --> RealEnv
+    CameraInterface --> VirtualCamera
+    CameraInterface --> CameraDriver
+    Control --> SimPlugin
+    Control --> RealPlugin
+    Task --> Control
+    Perception --> SimPlugin
+    Perception --> RealPlugin
+```
+
+화살표는 호출 또는 인터페이스 의존 방향을 나타낸다. Simulation과 Real World 중 하나를 실행 환경으로 선택한다.
+
 ### 데이터 흐름
 * 위 아키텍처를 기본으로 하고, 아래 파일은 별도 파일로 분리함.
 * [`MuJoco한회차_실행흐름.md`](MuJoco한회차_실행흐름.md)
