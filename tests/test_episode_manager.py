@@ -1,25 +1,30 @@
-"""회차 ID 부여와 작업 실행 순서를 검증한다."""
+"""ROS 없이 회차 실행 정책과 결과 중복 방지를 검증한다."""
 
-import logging
+import pytest
 
 from src.multi_ppp_application.multi_ppp_application.episode_manager import EpisodeManager
 
 
-class RecordingTaskManager:
-    def execute(self, episode_id):
-        logging.info("execute episode=%s", episode_id)
+def test_sequential_episodes(episode_log):
+    manager = EpisodeManager(episode_count=10)
+    for episode in range(1, 11):
+        assert manager.has_next_episode()
+        assert manager.start_episode() == episode
+        assert not manager.has_next_episode()
+        with pytest.raises(RuntimeError):
+            manager.start_episode()
+        assert not manager.finish_episode(episode - 1, "S10")
+        assert manager.finish_episode(episode, "S10")
+        assert not manager.finish_episode(episode, "S10")
+    assert not manager.has_next_episode()
+    with pytest.raises(RuntimeError):
+        manager.start_episode()
+    assert len(episode_log.messages) == 20
 
 
-def test_run_all_calls_task_once_between_boundaries(episode_log):
-    """요청한 회차 수만큼 시작과 종료 사이에 작업을 한 번씩 실행한다."""
-    manager = EpisodeManager(environment=None, task_manager=RecordingTaskManager())
-    manager.run_all(episode_count=2)
-
-    assert episode_log.messages == [
-        "episode=1 start",
-        "execute episode=1",
-        "episode=1 end",
-        "episode=2 start",
-        "execute episode=2",
-        "episode=2 end",
-    ]
+def test_failed_episode_blocks_next():
+    manager = EpisodeManager(episode_count=2)
+    manager.start_episode()
+    manager.stop()
+    assert not manager.finish_episode(1, "S10")
+    assert not manager.has_next_episode()

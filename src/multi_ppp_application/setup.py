@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'episode_runner = multi_ppp_application.episode_runner:main',
+            'task_runner = multi_ppp_application.task_runner:main',
         ],
     },
 )

@@ -2,18 +2,26 @@
 
 ## 아키텍처와 데이터 흐름
 ### 아키텍처
+아래 그림은 초기 목표 구조다. 단계 2.5에서 확정한 프로세스와 통신 경계는 이어지는 Mermaid 구조도에 표시했다.
+
 ![무조코_한회차_실행흐름_target-software-architecture](무조코_한회차_실행흐름_target-software-architecture.png)
 
 ```mermaid
 flowchart LR
     subgraph COMMON[공통 소프트웨어]
-        Launcher[ROS 2 Launch<br/>multi_ppp_launch.py] --> Runner[Episode Runner<br/>episode_runner.py]
-        Runner --> Episode[Episode Manager<br/>episode_manager.py]
-        Episode --> Task[Task Manager<br/>FSM, task_manager.py]
-        Stop[Episode Stop Monitor] --> Task
-        Task --> Perception[Perception]
-        Task --> Planner[Motion Planner]
-        Episode --> EnvInterface[Environment Interface]
+        Launcher[ROS 2 Launch<br/>multi_ppp_launch.py]
+        Launcher -->|프로세스 실행| Runner[episode_runner]
+        Launcher -->|프로세스 실행| TaskRunner[task_runner]
+        Runner --> EN[EpisodeManagerNode<br/>Action Client]
+        TaskRunner --> TN[TaskManagerNode<br/>Action Server]
+        EN -->|Python 호출| Episode[Episode Manager<br/>episode_manager.py]
+        TN -->|Python 호출| Task[Task Manager<br/>FSM, task_manager.py]
+        EN -->|execute_task 요청 및 취소| TN
+        TN -->|Feedback 및 Result| EN
+        Stop[Episode Stop Monitor] -. 중단 요청 예정 .-> EN
+        TN -.-> Perception[Perception]
+        TN -.-> Planner[Motion Planner]
+        EN -.-> EnvInterface[Environment Interface]
         Perception --> CameraInterface[Camera Interface]
         Control[ros2_control]
     end
@@ -44,12 +52,21 @@ flowchart LR
     CameraInterface --> CameraDriver
     Control --> SimPlugin
     Control --> RealPlugin
-    Task --> Control
+    TN -.-> Control
     Perception --> SimPlugin
     Perception --> RealPlugin
 ```
 
-화살표는 호출 또는 인터페이스 의존 방향을 나타낸다. Simulation과 Real World 중 하나를 실행 환경으로 선택한다.
+노드 사이의 화살표는 Action 메시지 방향을 나타내며 나머지는 실행·호출 또는 의존 방향이다. 점선은 후속 연동 지점이다. Simulation과 Real World 중 하나를 실행 환경으로 선택한다.
+
+### 단계 2.5 실행 경계
+
+- `episode_runner`가 `/episode_manager` 노드를 시작한다. Python 객체 `EpisodeManager`가 회차 번호, 중복 처리 방지, 다음 회차 시작 여부를 결정한다. 노드는 동시에 한 Goal만 요청하고 결과를 기다리는 동안 피드백과 제한시간을 처리한다.
+- `task_runner`가 `/task_manager` 노드를 시작한다. Python 객체 `TaskManager`가 한 작업의 S0~S10 전이를 결정한다. 단일 스레드 실행기에서 타이머마다 `step()`을 한 번 호출하며 작업 중 추가 Goal은 거절한다. 타이머 대기 중에도 취소 요청을 처리한다.
+- [ExecuteTask](../src/multi_ppp_interfaces/action/ExecuteTask.action)의 기본 이름은 `/execute_task`다. Goal은 회차 ID만 포함한다. Feedback은 이전·현재 상태, Result는 최종 상태와 메시지를 전달한다. 작업 성공·실패·취소는 Action 종료 상태로 구분한다. S10 도달은 임시 작업 완료이며 최종 안착 판정은 독립 검증기에 맡긴다.
+- 회차 노드가 Goal별 피드백을 받아 전이 로그를 한 번만 기록한다. 정상 결과를 받은 뒤 다음 회차를 시작한다. 작업 제한시간 초과 시 취소를 요청하고 최종 취소 상태를 확인한다. 거절·실패·응답 유실 시 배치를 중단하고 자동 재시도하지 않는다. 물리 정지 확인은 추후 별도로 구현한다.
+
+[노드 경계 결정](../adr/0003-ros2-node-boundaries.md) · [실행과 시험](../unofficial-docs/wbs-1-implementation-stages.md#단계-25-ros-2-노드-분리와-action-통신)
 
 ### 데이터 흐름
 * 위 아키텍처를 기본으로 하고, 아래 파일은 별도 파일로 분리함.
@@ -60,8 +77,10 @@ flowchart LR
 
 | 컴포넌트명 | 책임 | 파일 매핑 |
 | --- | --- | --- |
-| 런처 | 전체 프로그램 실행 | multi_pick_and_place_launcher.py |
-| Episode Manager | 회차 운영, environment 제어, Task Manager시작, 회차중지 감시 툴 시작, 회차 집계 | episode_manager.py |
+| 런처 | 두 프로세스 시작 | multi_ppp_launch.py |
+| 회차 노드 | Goal 전송, 피드백 기록, 결과 수신과 취소 요청 | episode_runner.py, episode_manager_node.py |
+| 작업 노드 | 작업 수락·거절, FSM 호출, 피드백·결과 전송과 취소 처리 | task_runner.py, task_manager_node.py |
+| Episode Manager | 회차 운영, 환경 준비와 작업 시작 정책, 회차 집계 | episode_manager.py |
 | Episode Stop Monitor | 회차 중단 사유에 해당하는 지 감시, 중단 요청을 Episode Manager에 전달해 정상 명령을 차단한다. | episode_stop_monitor.py |
 | Task Manager | FSM을 관리한다. 계획을 요청하고 팔·그리퍼 액션의 목표 전송, 결과 처리, 취소를 맡는다. 액션 결과와 유효한 I-06 추정·관절 정보를 바탕으로 상태를 전이한다. | task_manager.py |
 | Motion Planner | 목표 자세에 대한 팔의 관절 궤적을 계산해 Task Manager에 반환한다. | motion_planner.py |
@@ -83,7 +102,7 @@ flowchart LR
 
 본시험 10쌍의 위치는 환경 초기화에만 사용한다. 작업 계획에는 추정된 장애물과 목표만 전달한다. 입력이 무효이면 [상태별 보류 기준](behavior.md#관측-유효성)을 적용한다. 독립 검증기는 영상 갱신과 무관하게 매 물리 스텝을 살핀다. 정상 복귀 뒤 관측 창이 남으면 시험 측에서만 결과 확정을 기다린다.
 
-여기서 정의하는 것은 연동 계약이다. Episode Manager·런처·Application 패키지 설정 구현은 별도 작업으로 유지한다.
+단계 2.5에서는 환경 준비와 실제 동작 조건을 임시 성공으로 처리한다.
 
 ### 참고 자료
 [`ros2_연동_구조도.md`](ros2_연동_구조도.md)

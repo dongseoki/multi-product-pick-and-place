@@ -1,12 +1,24 @@
-"""임시 회차를 실행하는 ROS 2 콘솔 진입점."""
+"""회차 실행기의 ROS 2 진입점."""
 
-from .episode_manager import EpisodeManager
+import rclpy
+from rclpy.executors import ExternalShutdownException
+
+from .episode_manager_node import EpisodeManagerNode
 from .logging_config import setup_logging
-from .task_manager import TaskManager
 
 
-def main() -> None:
-    """작업 관리자를 연결하고 환경 초기화 없이 임시 회차를 10회 실행한다."""
+def main(args=None):
+    """회차 실행을 마치면 서버를 유지한 채 클라이언트만 종료한다."""
     setup_logging()
-    manager = EpisodeManager(environment=None, task_manager=TaskManager())
-    manager.run_all(episode_count=10)
+    rclpy.init(args=args)
+    node = EpisodeManagerNode()
+    try:
+        node.start()
+        rclpy.spin_until_future_complete(node, node.completion)
+        return node.completion.result() if node.completion.done() else 1
+    except (KeyboardInterrupt, ExternalShutdownException):
+        return 1
+    finally:
+        node.client.destroy()
+        node.destroy_node()
+        rclpy.try_shutdown()

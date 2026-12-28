@@ -1,9 +1,6 @@
 """한 회차의 정상 동작 순서를 관리한다."""
 
 from enum import Enum
-import logging
-
-logger = logging.getLogger(__name__)
 
 
 class TaskState(Enum):
@@ -37,14 +34,26 @@ NEXT_STATE = {
 
 
 class TaskManager:
-    """회차별 상태 전이를 실행하고 기록한다."""
+    """각 작업의 정상 전이와 취소 여부를 관리한다."""
 
-    def execute(self, episode_id: int) -> None:
-        """모든 전이 조건을 임시 성공으로 처리하고 S10 진입 시 반환한다."""
-        state = TaskState.STANDBY
-        while state != TaskState.FINALIZE:
-            next_state = NEXT_STATE[state]
-            logger.info(
-                'episode=%s from=%s to=%s', episode_id, state.value, next_state.value,
-            )
-            state = next_state
+    def start(self, episode_id: int) -> None:
+        """작업마다 대기 상태에서 시작한다."""
+        self.episode_id = episode_id
+        self.state = TaskState.STANDBY
+        self.canceled = False
+
+    def request_cancel(self) -> None:
+        """추가 상태 전이를 차단한다."""
+        self.canceled = True
+
+    def is_finished(self) -> bool:
+        """정상 종료 또는 취소로 더 이상 전이할 수 없는지 확인한다."""
+        return self.canceled or self.state == TaskState.FINALIZE
+
+    def step(self) -> tuple[TaskState, TaskState] | None:
+        """임시 성공 조건으로 한 단계만 진행한다."""
+        if self.is_finished():
+            return None
+        previous = self.state
+        self.state = NEXT_STATE[previous]
+        return previous, self.state

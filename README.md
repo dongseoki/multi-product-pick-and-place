@@ -47,12 +47,15 @@ uv run --locked python -m pytest -q tests/test_vision_targets.py -o log_cli=true
 | `WARNING` | 바닥 지지 시간 초과, 지지 상실이나 경계 이탈에 따른 안착 실패 |
 | `ERROR` | 중단 스텝에서 동시에 관측한 금지 사건 코드와 낙하량, 후보 경로 검사 실패 |
 
-회차를 추적하려면 `EpisodeManager.run`, `Camera`, 영상 추정 함수와 `ReleaseMonitor`에 같은 `episode_id`를 전달한다. 로그 앞의 시각은 시스템 시각이며 `sim_time_s`는 시뮬레이션 시각이다. `state_transition`의 `observed_s`는 직전 상태를 처음 관측한 때부터 다음 상태를 관측할 때까지의 시간이다.
+회차를 추적하려면 `EpisodeManager.start_episode()`에서 발급한 ID를 기준으로 `TaskManager.start`, `Camera`, 영상 추정 함수와 `ReleaseMonitor`에 같은 `episode_id`를 전달한다. 로그 앞의 시각은 시스템 시각이며 `sim_time_s`는 시뮬레이션 시각이다. `state_transition`의 `observed_s`는 직전 상태를 처음 관측한 때부터 다음 상태를 관측할 때까지의 시간이다.
 
 ### ros2 launcher 실행
+
+두 프로세스가 [ExecuteTask Action](src/multi_ppp_interfaces/action/ExecuteTask.action)으로 통신한다. 회차 실행기는 임시 작업 10회를 마치면 종료한다. 작업 서버는 다음 요청을 기다리므로 런처를 종료하려면 Ctrl+C를 누른다. [재실행과 시험 방법](unofficial-docs/wbs-1-implementation-stages.md#단계-25-ros-2-노드-분리와-action-통신)
+
 ```sh
 source /opt/ros/jazzy/setup.bash
-colcon build
+colcon build --base-paths src
 source install/setup.bash
 ros2 launch multi_ppp_bringup multi_ppp_launch.py
 ```

@@ -1,8 +1,8 @@
 # WBS 1번 — 모듈 초기화 및 회차 실행 골격 구현 계획
 
-[WBS 1번](../docs/wbs.md#상세-wbs)의 완료 기준은 `multi_ppp_launch.py` 한 번으로 로봇팔과 고정된 MuJoCo v0 장면을 표시하고, Episode Manager가 임시 회차 10회의 시작·상태 전이·종료를 기록한 뒤 실행을 마치는 것이다. 아래 3개 단계는 모두 WBS 1번에 속한다.
+[WBS 1번](../docs/wbs.md#상세-wbs)의 완료 기준은 `multi_ppp_launch.py` 한 번으로 로봇팔과 고정된 MuJoCo v0 장면을 표시하고, Episode Manager가 임시 회차 10회의 시작·상태 전이·종료를 기록한 뒤 실행을 마치는 것이다. 아래 4개 단계는 모두 WBS 1번에 속한다.
 
-**단계 1·2 완료 · 다음 작업은 단계 3**. 런처 한 번으로 임시 회차 10회를 실행하고 종료한다. 다음에는 같은 런처에서 MuJoCo v0 장면과 회차 로그를 함께 확인한다.
+**단계 1·2·2.5 완료 · 다음 작업은 단계 3**. 회차 노드는 임시 작업 10회 후 종료하고 작업 노드는 대기한다. 다음에는 같은 런처에서 MuJoCo v0 장면과 회차 로그를 함께 확인한다.
 
 ## 단계 1. 런처에서 임시 회차 1회 실행
 
@@ -13,23 +13,35 @@
 ## 단계 2. 임시 상태 전이와 10회 실행
 
 - [x] [Task Manager](../src/multi_ppp_application/multi_ppp_application/task_manager.py)는 호출마다 S0에서 시작한다. [동작 설계](../docs/behavior.md#전이표)의 정상 전이 조건을 임시 성공으로 처리하고 회차 ID와 이전·다음 상태를 기록한다. S10에 진입하면 반환한다.
-- [x] [Episode Runner](../src/multi_ppp_application/multi_ppp_application/episode_runner.py)가 Task Manager를 생성해 [Episode Manager](../src/multi_ppp_application/multi_ppp_application/episode_manager.py)에 전달한다. `run_all(episode_count=10)`은 ID 1~10을 부여하고 `run(episode_id)`은 시작 기록 → 작업 1회 호출 → 종료 기록을 담당한다.
+- [x] 단계 2 당시에는 `run_all(episode_count=10)`에서 작업 관리자를 직접 호출했다. 단계 2.5에서 이 호출을 Action으로 전환했다.
 - [x] 2026-12-28에 [단일 회차 전이](../tests/test_task_manager.py)와 [회차별 호출 순서](../tests/test_episode_manager.py)를 검증했다. Docker 이미지 `multi-ppp:jazzy`에서 [ROS 2 통합 테스트](../tests/test_episode_runner.py) 2건이 통과했다. `ros2 run`과 `ros2 launch` 각각에서 시작 10건, 전이 100건, 종료 10건의 순서가 일치했고 11회차 없이 정상 종료했다. [런처 실행 로그 120건](wbs-1-stage-2-episodes.txt)
 
 [목표 아키텍처](../docs/software.md#아키텍처)에 따라 Task Manager는 한 회차의 상태 전이를 담당한다. 실제 환경 초기화와 로봇 제어는 아직 연결하지 않았다. S10 결과 저장, S12 다음 배치 결정, S13 본시험 판정은 각각 WBS 2~4번에서 구현한다.
 
-### 단계 2 재검증
+## 단계 2.5. ROS 2 노드 분리와 Action 통신
 
-저장소 루트에서 ROS 2 Jazzy의 시스템 Python으로 실행한다. 단계 1에서 사용한 두 명령은 현재 각각 임시 회차 10회를 실행한다.
+**2026-12-28 완료** · [실행 경계](../docs/software.md#단계-25-실행-경계) · [ADR 0003](../adr/0003-ros2-node-boundaries.md)
+
+- [x] [ExecuteTask.action](../src/multi_ppp_interfaces/action/ExecuteTask.action)을 별도 패키지로 빌드했다. 회차 ID로 작업을 요청하고 이전·현재 상태와 종료 결과를 수신한다.
+- [x] 두 Manager를 순수 Python으로 유지했다. [회차 노드](../src/multi_ppp_application/multi_ppp_application/episode_manager_node.py)는 작업을 하나씩 요청하고 [작업 노드](../src/multi_ppp_application/multi_ppp_application/task_manager_node.py)는 타이머마다 FSM을 최대 한 단계 진행한다.
+- [x] Docker `multi-ppp:jazzy`에서 [회차 정책](../tests/test_episode_manager.py)과 [작업 FSM](../tests/test_task_manager.py) 단위시험 4건, [ROS 2 통합시험](../tests/test_episode_runner.py) 5건이 통과했다. 10회의 시작 10건·전이 100건·종료 10건을 순서대로 확인하고 같은 서버로 두 번째 10회도 검증했다.
+- [x] 작업 중 추가 요청 거절, 취소와 재사용, 서버 미기동, 실행 중 서버 종료, 클라이언트 제한시간 초과 후 취소 확정을 확인했다. 회차 실행기 종료 후 서버가 대기하며 런처 종료 시 서버도 종료한다.
+
+### 재검증 방법
+
+저장소 루트에서 ROS 2 Jazzy의 시스템 Python으로 실행한다.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 colcon build --base-paths src
 source install/setup.bash
-ros2 run multi_ppp_application episode_runner
-PPP_LOG_FILE=logs/episodes.log ros2 launch multi_ppp_bringup multi_ppp_launch.py
 python3 -m pytest -q tests/test_task_manager.py tests/test_episode_manager.py tests/test_episode_runner.py
+PPP_LOG_FILE=logs/episodes.log ros2 launch multi_ppp_bringup multi_ppp_launch.py
 ```
+
+첫 10회가 끝나면 별도 터미널에서 같은 설치 환경을 불러오고 `ros2 run multi_ppp_application episode_runner`로 다시 요청할 수 있다. 첫 터미널에서 Ctrl+C로 서버를 종료한다. 런처 없이 개별 실행할 때는 `ros2 run multi_ppp_application task_runner`를 먼저 시작한다.
+
+회차 노드의 기본값은 `episode_count=10`, `timeout_s=10.0`이며 서버 준비·Goal 응답·작업 결과·취소 확인에 각각 제한시간을 적용한다. 작업 노드의 임시 전이 주기는 `step_period_s=0.02`초다. 이 값은 통신 시험용이며 실제 동작 제한시간과 물리 정지 확인은 후속 구현 범위다.
 
 ## 단계 3. MuJoCo v0 장면을 같은 런처에 연결
 

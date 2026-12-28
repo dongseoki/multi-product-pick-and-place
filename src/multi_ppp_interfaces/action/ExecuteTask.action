@@ -1,0 +1,7 @@
+uint32 episode_id
+---
+string final_state
+string message
+---
+string previous_state
+string current_state
