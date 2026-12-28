@@ -53,7 +53,9 @@ def box_geom_xy_half_extent(model: mujoco.MjModel, data: mujoco.MjData, geom_id:
     return np.abs(rotation[:2]) @ model.geom_size[geom_id]
 
 
-def placement_xy_bounds(model: mujoco.MjModel, data: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
+def pickup_and_placement_xy_bounds(
+    model: mujoco.MjModel, data: mujoco.MjData,
+) -> tuple[np.ndarray, np.ndarray]:
     """Return min/max XY bounds for the v0 bottle center and empty-cell center."""
     support = model.geom("support").id
     radius = model.geom("bottle_body").size[0]
@@ -93,7 +95,7 @@ def build_scene_with_goals(path: Path) -> tuple[mujoco.MjSpec, dict[str, np.ndar
     home = hand.xpos + hand.xmat.reshape(3, 3) @ (HAND_OFFSET + neck_offset)
     points = (approach + neck_offset, pickup + neck_offset, lifted + neck_offset,
               above_cell + neck_offset, placement + neck_offset, above_cell + neck_offset, home)
-    pickup_bounds, cell_bounds = placement_xy_bounds(model, data)
+    pickup_bounds, cell_bounds = pickup_and_placement_xy_bounds(model, data)
     pickup_neck_bounds = pickup_bounds + neck_offset[:2]
     cell_neck_bounds = cell_bounds + neck_offset[:2]
     goal_bounds = dict(zip(GOAL_NAMES, (
@@ -329,7 +331,7 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
 
     permitted = {frozenset(pair) for pair in SUPPORTS.values()}
 
-    def actual_contacts() -> set[frozenset[str]]:
+    def check_and_collect_contacts() -> set[frozenset[str]]:
         """현재 거리가 0 이하인 접촉을 모아 허용된 형상 쌍인지 검사한다.
 
         Returns:
@@ -346,12 +348,12 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
         return active
 
     check_occupancy()
-    actual_contacts()
+    check_and_collect_contacts()
     peak_drift = 0.0
     tilt_limit = cos(radians(MAX_TILT_DEG))
     for _ in range(round(IDLE_SECONDS / model.opt.timestep)):
         mujoco.mj_step(model, data)
-        actual_contacts()
+        check_and_collect_contacts()
         drift = np.linalg.norm(data.xpos[ids] - initial, axis=1)
         peak_drift = max(peak_drift, float(np.max(drift)))
         require(peak_drift <= MAX_DRIFT, f"Bottle moved {peak_drift * 1000:.3f} mm while idle")
@@ -359,7 +361,8 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
         require(np.all(data.xmat[ids, 8] >= tilt_limit), f"Bottle tilted by more than {MAX_TILT_DEG:g}°")
     mujoco.mj_forward(model, data)
     check_occupancy()
-    require(actual_contacts() == permitted, "A bottle is not supported by its intended base at the end")
+    require(check_and_collect_contacts() == permitted,
+            "A bottle is not supported by its intended base at the end")
     require(abs(data.time - IDLE_SECONDS) < 1e-8 and not any(w.number for w in data.warning),
             "Simulation terminated early or issued a warning")
 
@@ -435,7 +438,7 @@ def check_visibility(model: mujoco.MjModel) -> None:
         mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
         mujoco.mj_forward(model, data)
 
-    def fraction(view: str, geom: str, offsets: np.ndarray) -> float:
+    def visible_sample_fraction(view: str, geom: str, offsets: np.ndarray) -> float:
         """표면 표본이 화면 안에 투영되고 가려지지 않는 비율을 계산한다."""
         cam = data.camera(view)
         surface = data.geom(geom)
@@ -457,7 +460,7 @@ def check_visibility(model: mujoco.MjModel) -> None:
         return float(np.mean(visible))
 
     reset()
-    bounds, _ = placement_xy_bounds(model, data)
+    bounds, _ = pickup_and_placement_xy_bounds(model, data)
     cap = np.array([(x, y, 0) for x, y in product(range(-14, 15), repeat=2)
                     if x * x + y * y < 15**2]) / 1000
     positions = [bounds.mean(axis=0), *product(*bounds.T)]
@@ -466,7 +469,7 @@ def check_visibility(model: mujoco.MjModel) -> None:
         for xy in positions:
             data.joint("bottle_free").qpos[:2] = xy
             mujoco.mj_forward(model, data)
-            scores.append(fraction(camera, "bottle_cap", cap))
+            scores.append(visible_sample_fraction(camera, "bottle_cap", cap))
         print(f"PASS: {camera} cap center and corners, visible samples {min(scores):.1%}–{max(scores):.1%}")
 
     floor = np.array([(x, y, 0) for x, y in product(range(-30, 31, 2), repeat=2)]) / 1000
@@ -480,13 +483,13 @@ def check_visibility(model: mujoco.MjModel) -> None:
             data.qpos[start:start + 2] = data.site("target_cell_center").xpos[:2]
             mujoco.mj_forward(model, data)
             geom = f"cell_floor_{index}"
-        score = fraction("packing_view", geom, floor)
+        score = visible_sample_fraction("packing_view", geom, floor)
         print(f"PASS: {geom} center visible, visible samples {score:.1%}")
 
 
 def capture_views(directory: Path) -> None:
     """기준 경로의 자세를 재사용해 RGB와 손목 설치 근접도를 저장한다."""
-    from check_v0_layout import check_layout
+    from check_v0_layout import check_pick_and_place_path
 
     directory.mkdir(parents=True, exist_ok=True)
     poses = {}
@@ -511,7 +514,7 @@ def capture_views(directory: Path) -> None:
                 and np.allclose(camera.xmat.reshape(3, 3), rotation @ mount.reshape(3, 3), atol=1e-7),
                 f"{phase}: wrist camera moved relative to mount")
 
-    check_layout(SCENE, collect)
+    check_pick_and_place_path(SCENE, collect)
     print(f"PASS: wrist camera tracked gripper_base at {checked} poses")
     model = mujoco.MjModel.from_xml_path(str(SCENE))
     data = mujoco.MjData(model)
@@ -542,7 +545,9 @@ def capture_views(directory: Path) -> None:
                 save_png(directory / "scene-v0-wrist-mount.png", renderer.render())
 
 
-def screenshot(model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_down: bool, overview: bool) -> None:
+def save_screenshot(
+    model: mujoco.MjModel, data: mujoco.MjData, path: Path, *, top_down: bool, overview: bool,
+) -> None:
     """지정한 시점에서 장면을 렌더링해 1000×750 RGB PNG로 저장한다.
 
     Args:
@@ -625,7 +630,7 @@ def main() -> None:
     if args.camera_views:
         capture_views(args.camera_views)
     if args.screenshot:
-        screenshot(model, data, args.screenshot, top_down=args.top_down, overview=args.overview)
+        save_screenshot(model, data, args.screenshot, top_down=args.top_down, overview=args.overview)
 
     mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
     mujoco.mj_forward(model, data)

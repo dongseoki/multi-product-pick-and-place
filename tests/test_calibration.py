@@ -34,13 +34,13 @@ def test_frame_validity_and_bgr():
     rgb = np.array([[[255, 0, 0], [0, 0, 255]]], dtype=np.uint8)
     sample = JointSample(1.0, np.zeros(12), np.zeros(12))
     frame = Frame(rgb, "wrist_view", 7, 1.0, sample)
-    assert frame.bgr().tolist() == [[[0, 0, 255], [255, 0, 0]]]
-    assert frame.valid(7, 1.01, 0.02)
-    assert not frame.valid(8, 1.01, 0.02)
-    assert not frame.valid(7, 1.03, 0.02)
-    assert not frame.valid(7, 0.99, 0.02)
-    assert not replace(frame, joints=None).valid(7, 1.0, 0.02)
-    assert not replace(frame, joints=replace(sample, time_s=0.999)).valid(7, 1.0, 0.02)
+    assert frame.to_bgr().tolist() == [[[0, 0, 255], [255, 0, 0]]]
+    assert frame.is_valid_for(7, 1.01, 0.02)
+    assert not frame.is_valid_for(8, 1.01, 0.02)
+    assert not frame.is_valid_for(7, 1.03, 0.02)
+    assert not frame.is_valid_for(7, 0.99, 0.02)
+    assert not replace(frame, joints=None).is_valid_for(7, 1.0, 0.02)
+    assert not replace(frame, joints=replace(sample, time_s=0.999)).is_valid_for(7, 1.0, 0.02)
 
 
 def test_capture_snapshot(model, caplog):
@@ -57,14 +57,14 @@ def test_capture_snapshot(model, caplog):
         assert caplog.text.count("event=first_frame") == 1
         data.qpos[:] = model.qpos0
         data.qvel[:] = 0
-        assert frame.valid(4, 0.25, 0)
+        assert frame.is_valid_for(4, 0.25, 0)
         assert frame.camera_id == "wrist_view"
         assert frame.rgb.shape == (360, 640, 3) and frame.rgb.std() > 5
         assert frame.joints.position.shape == frame.joints.velocity.shape == (12,)
         np.testing.assert_allclose(frame.joints.position[:6], POSES[0])
         assert frame.joints.velocity[1] == 0.7
         for name in ("pickup_view", "packing_view"):
-            assert camera.capture(name).valid(4, 0.25, 0)
+            assert camera.capture(name).is_valid_for(4, 0.25, 0)
 
 
 def render_points(renderer, data, name, depth):
@@ -124,24 +124,24 @@ def test_rendered_projection(model, name, width, height):
             )
             data.qpos[:] = model.qpos0
             mj.mj_forward(model, data)
-            view = calibration.view(frame, episode_id=1, now_s=0, max_age_s=0.02)
+            view = calibration.view_for_frame(frame, episode_id=1, now_s=0, max_age_s=0.02)
             for point, pixel in zip(points, pixels, strict=True):
                 px = np.linalg.norm(view.project(point) - pixel)
-                mm = np.linalg.norm(view.on_plane(pixel, point[2]) - point) * 1000
+                mm = np.linalg.norm(view.unproject_to_z_plane(pixel, point[2]) - point) * 1000
                 errors.append((px, mm))
             with pytest.raises(ValueError):
-                calibration.view(frame, episode_id=2, now_s=0, max_age_s=0.02)
+                calibration.view_for_frame(frame, episode_id=2, now_s=0, max_age_s=0.02)
             with pytest.raises(ValueError):
-                view.on_plane(pixel, view.origin[2])
+                view.unproject_to_z_plane(pixel, view.origin[2])
     print(name, width, "max px, mm", np.max(errors, axis=0))
     assert np.max(errors, axis=0)[0] < 1
     assert np.max(errors, axis=0)[1] < 1
 
 
-def test_invalid_image():
-    """“test invalid image” 조건에서 기대하는 동작을 확인한다."""
+def test_frame_rejects_missing_or_malformed_rgb():
+    """영상이 없거나 형식이 잘못되면 프레임을 거부한다."""
     for rgb in (None, np.zeros((1, 1)), np.empty((0, 0, 3), np.uint8)):
-        assert not Frame(rgb, "pickup_view", 1, 0).valid(1, 0, 0.01)
+        assert not Frame(rgb, "pickup_view", 1, 0).is_valid_for(1, 0, 0.01)
 
 
 def test_work_images_hide_markers(model):

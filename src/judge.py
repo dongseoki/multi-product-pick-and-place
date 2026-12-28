@@ -28,7 +28,7 @@ class TrialResult:
     elapsed_s: float
 
 
-def judge_episode(trials: Sequence[TrialResult]) -> bool:
+def judge_trial_batch(trials: Sequence[TrialResult]) -> bool:
     """10회 시험이 D03의 필수·안전 기준을 충족하는지 판정한다.
 
     Args:

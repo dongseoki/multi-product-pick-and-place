@@ -58,10 +58,11 @@ from src.calibration import Calibration
 calibration = Calibration(model)
 with Camera(model, data, episode_id) as camera:
     frame = camera.capture("pickup_view")
-    view = calibration.view(frame, episode_id=episode_id, now_s=data.time,
-                            max_age_s=max_age_s)
+    view = calibration.view_for_frame(
+        frame, episode_id=episode_id, now_s=data.time, max_age_s=max_age_s
+    )
     # 5단계에서 찾은 뚜껑 윗면 중심 픽셀과 알려진 윗면 높이를 사용한다.
-    xyz_m = view.on_plane((u, v), cap_top_z_m)
+    xyz_m = view.unproject_to_z_plane((u, v), cap_top_z_m)
 ```
 
 ### v0 보정값

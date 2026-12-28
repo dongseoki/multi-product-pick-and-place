@@ -7,7 +7,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 from check_neck_grasp import BOTTLE
-from check_v0_layout import check_layout
+from check_v0_layout import check_pick_and_place_path
 from check_v0_scene import SCENE
 from matplotlib import pyplot as plt
 from matplotlib.font_manager import get_font_names
@@ -67,7 +67,7 @@ def collect_torques():
                 raise RuntimeError("This comparison requires the v0 100 g bottle")
             samples[phase].append(static_torques(model, data, joint_ids))
 
-    check_layout(SCENE, on_pose=record)
+    check_pick_and_place_path(SCENE, on_pose=record)
     # 이송의 시작·끝 자세를 제외하고 J2 토크의 절댓값이 가장 큰 표본을 고른다.
     transfer = max(samples["transfer"][1:-1], key=lambda pair: abs(pair[0][1] + pair[1][1]))
     return {

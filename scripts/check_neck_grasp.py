@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 
 import mujoco
 
-from check_mycobot_model import DRIVE, prepare_urdf
+from check_mycobot_model import DRIVE, download_and_prepare_urdf
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ BOTTLE = "bottle_target"
 NECK = "bottle_neck"
 
 
-def vector(numbers) -> str:
+def format_vector(numbers) -> str:
     """숫자들을 공백으로 이어 MuJoCo XML의 벡터 속성에 쓸 문자열로 반환한다."""
     return " ".join(map(str, numbers))
 
@@ -78,7 +78,7 @@ def configure_model(urdf: Path, source: ET.Element):
             constraint = imported_couplings.get((name, DRIVE))
             if constraint is None:
                 constraint = ET.SubElement(equality, "joint", joint1=name, joint2=DRIVE)
-            constraint.set("polycoef", vector((offset, multiplier, 0, 0, 0)))
+            constraint.set("polycoef", format_vector((offset, multiplier, 0, 0, 0)))
             constraint.set("solref", "0.004 1")
             continue
         is_gripper = name == DRIVE
@@ -116,7 +116,7 @@ def configure_model(urdf: Path, source: ET.Element):
         geom.set("conaffinity", "6")
     ET.SubElement(
         world, "geom", name="support", type="box", size="0.035 0.035 0.010",
-        pos=vector((bottom[0], bottom[1], bottom[2] - 0.010)),
+        pos=format_vector((bottom[0], bottom[1], bottom[2] - 0.010)),
         contype="4", conaffinity="2",
     )
 
@@ -127,9 +127,9 @@ def configure_model(urdf: Path, source: ET.Element):
     )
     ET.SubElement(
         asset, "mesh", name="shoulder_taper",
-        vertex=vector(value for point in shoulder for value in point),
+        vertex=format_vector(value for point in shoulder for value in point),
     )
-    bottle = ET.SubElement(world, "body", name=BOTTLE, pos=vector(bottom))
+    bottle = ET.SubElement(world, "body", name=BOTTLE, pos=format_vector(bottom))
     ET.SubElement(bottle, "freejoint", name="bottle_free")
     for name, center, mass, shape in (
         ("bottle_body", "0.055", "0.110", {"type": "cylinder", "size": "0.025 0.055"}),
@@ -146,6 +146,11 @@ def configure_model(urdf: Path, source: ET.Element):
     if model.neq != len(coupled) - 1:
         raise RuntimeError(f"Unexpected gripper coupling count: {model.neq}")
     return model, arm, coupled
+
+
+def is_finger_neck_contact(part: str, link: str) -> bool:
+    """지정한 두 손가락 중 하나가 병목에 닿았는지 판정한다."""
+    return part == NECK and link in FINGERS
 
 
 @dataclass
@@ -166,13 +171,17 @@ class Trial:
         병목과 지정 손가락의 접촉은 True를 반환한다. 그 밖의 접촉은 허용된
         부수 접촉 또는 금지 접촉으로 처음 관측된 시각을 기록하고 False를 반환한다.
         """
-        if part == NECK and link in FINGERS:
+        if is_finger_neck_contact(part, link):
             return True
+        self.record_secondary_or_forbidden_contact(part, link, time)
+        return False
+
+    def record_secondary_or_forbidden_contact(self, part: str, link: str, time: float) -> None:
+        """지정 손가락의 병목 접촉을 제외한 접촉을 분류해 최초 시각을 남긴다."""
         if part in ALLOWED_SECONDARY_PARTS and link in FINGER_LINKS:
             self.allowed_secondary.setdefault((part, link), time)
         else:
             self.forbidden.setdefault((part, link), time)
-        return False
 
     @property
     def passed(self) -> bool:
@@ -222,7 +231,8 @@ def run_trial(model, arm, coupled, trace=None) -> Trial:
                 continue
             part = model.geom(a).name
             link = model.body(model.geom_bodyid[b]).name
-            if result.record_contact(part, link, data.time):
+            is_finger_on_neck = result.record_contact(part, link, data.time)
+            if is_finger_on_neck:
                 fingers.add(link)
 
         # 전체 시험의 최고 상승 높이와 유지 구간의 최저 상승 높이를 구분한다.
@@ -328,7 +338,7 @@ def main() -> int:
     args = parser.parse_args()
     trace = [] if args.viewer else None
     with TemporaryDirectory(prefix="mycobot-grasp-") as scratch:
-        urdf, source = prepare_urdf(Path(scratch))
+        urdf, source = download_and_prepare_urdf(Path(scratch))
         model, arm, coupled = configure_model(urdf, source)
         logger.info("event=grasp_start timestep_s=%s min_lift_m=%s", DT, MIN_LIFT_M)
         result = run_trial(model, arm, coupled, trace)

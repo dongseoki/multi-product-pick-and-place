@@ -1,8 +1,8 @@
-# `on_plane()`은 사진 속 한 점을 어떻게 로봇 좌표로 바꿀까?
+# `unproject_to_z_plane()`은 사진 속 한 점을 어떻게 로봇 좌표로 바꿀까?
 
 사진에서 병뚜껑의 중앙을 찾았다. 로봇은 그곳으로 손을 뻗으려면 어느 위치로 움직여야 할까?
 
-[`View.on_plane(pixel, z_m)`](../src/calibration.py#L79)은 **카메라에서 그 픽셀을 향해 선을 그은 뒤, 지정한 높이에서 선이 지나는 점**을 구한다. 예를 들어 뚜껑 윗면의 높이를 알고 있다면 그 높이에서 픽셀에 해당하는 위치를 찾을 수 있다.
+[`View.unproject_to_z_plane(pixel, z_m)`](../src/calibration.py#L79)은 **카메라에서 그 픽셀을 향해 선을 그은 뒤, 지정한 높이에서 선이 지나는 점**을 구한다. 예를 들어 뚜껑 윗면의 높이를 알고 있다면 그 높이에서 픽셀에 해당하는 위치를 찾을 수 있다.
 
 ## 1. 왜 픽셀 말고 높이도 필요할까?
 
@@ -103,8 +103,8 @@ view = View(
     rotation=np.diag([1, -1, -1]),
 )
 pixel = (1248.36, 539.5)
-a = view.on_plane(pixel, z_m=0.143)
-b = view.on_plane(pixel, z_m=-0.007)
+a = view.unproject_to_z_plane(pixel, z_m=0.143)
+b = view.unproject_to_z_plane(pixel, z_m=-0.007)
 
 print(a)                # [0.18884411 0.21046622 0.143     ]
 print(b)                # [ 0.21884411  0.21046622 -0.007     ]
@@ -114,6 +114,6 @@ print(view.project(b))  # [1248.36  539.5 ]
 
 **두 점 모두 처음 픽셀로 돌아온다.** 그래서 픽셀이 일치하는지만 확인하면 높이를 잘못 넣어도 알아채기 어렵다.
 
-실제 [`_caps()`](../src/vision_targets.py#L120)는 병뚜껑 테두리의 각 픽셀에 `floor + CAP_HEIGHT`를 넣는다. [배치부 칸 바닥은 −7 mm이고 병 높이는 150 mm](../src/vision_targets.py#L15)이므로 뚜껑 윗면은 143 mm다. 이렇게 구한 점들의 x, y 좌표로 원을 그려 뚜껑의 실제 중심과 반지름을 추정한다.
+실제 [`_detect_cap_centers()`](../src/vision_targets.py#L65)는 병뚜껑 테두리의 각 픽셀에 `floor + CAP_HEIGHT`를 넣는다. [배치부 칸 바닥은 −7 mm이고 병 높이는 150 mm](../src/vision_targets.py#L15)이므로 뚜껑 윗면은 143 mm다. 이렇게 구한 점들의 x, y 좌표로 원을 그려 뚜껑의 실제 중심과 반지름을 추정한다.
 
-[카메라 보정 테스트](../tests/test_calibration.py#L108)에서는 위치를 미리 아는 점들을 화면에 그린다. 그 픽셀과 원래 높이를 `on_plane()`에 넣어 위치를 복원한 뒤, 원래 위치와의 오차가 1 mm 미만인지 확인한다.
+[카메라 보정 테스트](../tests/test_calibration.py#L108)에서는 위치를 미리 아는 점들을 화면에 그린다. 그 픽셀과 원래 높이를 `unproject_to_z_plane()`에 넣어 위치를 복원한 뒤, 원래 위치와의 오차가 1 mm 미만인지 확인한다.

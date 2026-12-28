@@ -10,8 +10,15 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from check_neck_grasp import BOTTLE, CLOSED, DRIVE, OPEN, START, Trial, vector
-from check_v0_scene import HAND_OFFSET, SCENE, SUPPORTS, bottle_bottom_waypoints, placement_xy_bounds, yaw_matrix
+from check_neck_grasp import BOTTLE, CLOSED, DRIVE, OPEN, START, Trial, format_vector
+from check_v0_scene import (
+    HAND_OFFSET,
+    SCENE,
+    SUPPORTS,
+    bottle_bottom_waypoints,
+    pickup_and_placement_xy_bounds,
+    yaw_matrix,
+)
 
 logger = logging.getLogger(__name__)
 PICKUP_YAW = -pi / 2
@@ -50,7 +57,7 @@ def shifted_layout(
     return model, data
 
 
-def check_layout(
+def check_pick_and_place_path(
     xml: Path,
     on_pose: Callable[[str, mujoco.MjModel, mujoco.MjData, list[int]], None] | None = None,
     *,
@@ -98,7 +105,7 @@ def check_layout(
     q = np.array(START)
     place_yaw = PICKUP_YAW + turn
 
-    def solve(phase: str, bottom: np.ndarray, yaw: float) -> None:
+    def solve_arm_ik(phase: str, bottom: np.ndarray, yaw: float) -> None:
         """병 바닥의 목표점과 요 각도에서 그리퍼 목표 자세를 구하고 팔 관절값 q를 갱신한다."""
         nonlocal q
         goal_rot = yaw_matrix(yaw)
@@ -120,14 +127,14 @@ def check_layout(
             q = np.clip(q + np.clip(delta, -0.15, 0.15), low, high)
         raise PathCheckError(f"{phase}: No arm pose found for {bottom} at yaw {yaw:.4f}")
 
-    def verify(phase, tool_bottom, yaw, grip, bottle_bottom) -> None:
+    def check_pose(phase, tool_bottom, yaw, grip, bottle_bottom) -> None:
         """단일 표본에서 관절 범위와 접촉을 검사하고 위반 시 공정 단계명을 보고한다.
 
         tool_bottom은 그리퍼 목표 자세를 계산하는 기준점이고, bottle_bottom은
         실제로 장면에 놓을 병의 바닥 위치다. yaw와 grip은 라디안 단위다.
         """
         # 팔과 그리퍼를 목표 자세로 맞춘 뒤 지정된 병 위치에서 접촉을 계산한다.
-        solve(phase, tool_bottom, yaw)
+        solve_arm_ik(phase, tool_bottom, yaw)
         for name, (multiplier, offset) in coupled.items():
             angle = grip * multiplier + offset
             joint = model.joint(name)
@@ -166,7 +173,7 @@ def check_layout(
         if on_pose is not None:
             on_pose(phase, model, data, joint_ids)
 
-    def linear(phase, start, end, yaw, grip, carry, parked_bottle) -> None:
+    def check_linear_segment(phase, start, end, yaw, grip, carry, parked_bottle) -> None:
         """양 끝점을 포함해 직선 구간을 최대 1 mm 간격으로 검사한다.
 
         carry가 참이면 병도 각 표본 위치로 옮기고, 그렇지 않으면 parked_bottle에 둔다.
@@ -174,22 +181,22 @@ def check_layout(
         intervals = max(1, int(np.ceil(np.linalg.norm(end - start) / 0.001)))
         for frac in np.linspace(0, 1, intervals + 1):
             point = start + frac * (end - start)
-            verify(phase, point, yaw, grip, point if carry else parked_bottle)
+            check_pose(phase, point, yaw, grip, point if carry else parked_bottle)
         print(f"PASS {phase}: {intervals + 1} poses")
 
     def print_pose(name) -> None:
         """현재 팔 관절값을 단계 이름과 함께 라디안 단위로 출력한다."""
-        print(f"{name} q [rad]: {vector(round(float(value), 8) for value in q)}")
+        print(f"{name} q [rad]: {format_vector(round(float(value), 8) for value in q)}")
 
     # 병에 접근하고 그리퍼를 닫은 뒤 병을 수직으로 들어 올리는 구간을 검사한다.
-    verify("standby", standby, PICKUP_YAW, OPEN, pickup)
+    check_pose("standby", standby, PICKUP_YAW, OPEN, pickup)
     print_pose("Standby")
-    linear("pickup approach", standby, pickup, PICKUP_YAW, OPEN, False, pickup)
+    check_linear_segment("pickup approach", standby, pickup, PICKUP_YAW, OPEN, False, pickup)
     print_pose("Pickup")
     for grip in np.linspace(OPEN, CLOSED, 66):
-        verify("close", pickup, PICKUP_YAW, grip, pickup)
+        check_pose("close", pickup, PICKUP_YAW, grip, pickup)
     print("PASS close: 66 poses")
-    linear("lift", pickup, raised, PICKUP_YAW, CLOSED, True, None)
+    check_linear_segment("lift", pickup, raised, PICKUP_YAW, CLOSED, True, None)
 
     # 높이를 유지하면서 회전하고, 반경 차이가 있으면 빈 칸 위까지 반경도 보간한다.
     start_radius = np.linalg.norm(raised[:2])
@@ -201,21 +208,21 @@ def check_layout(
         theta = fraction * turn
         point = yaw_matrix(theta) @ raised
         point[:2] *= 1 + fraction * radial_change / start_radius
-        verify("transfer", point, PICKUP_YAW + theta, CLOSED, point)
+        check_pose("transfer", point, PICKUP_YAW + theta, CLOSED, point)
     print(f"PASS transfer: {intervals + 1} poses")
     # 배치 위치까지 내리고, 병을 내려놓은 상태에서 그리퍼를 열어 후퇴한다.
-    linear("placement descent", raised_place, placement, place_yaw, CLOSED, True, None)
+    check_linear_segment("placement descent", raised_place, placement, place_yaw, CLOSED, True, None)
     print_pose("Placement")
     for grip in np.linspace(CLOSED, OPEN, 66):
-        verify("open", placement, place_yaw, grip, placement)
+        check_pose("open", placement, place_yaw, grip, placement)
     print("PASS open: 66 poses")
-    linear("placement retreat", placement, raised_place, place_yaw, OPEN, False, placement)
+    check_linear_segment("placement retreat", placement, raised_place, place_yaw, OPEN, False, placement)
 
 
 def check_candidate_layouts(xml: Path) -> int:
     """Check the baseline and all pickup-corner/placement-corner pairs."""
     model = mujoco.MjModel.from_xml_path(str(xml))
-    pickup_bounds, placement_bounds = placement_xy_bounds(model, standby_data(model))
+    pickup_bounds, placement_bounds = pickup_and_placement_xy_bounds(model, standby_data(model))
     corners = list(product(range(2), repeat=2))
     cases = [("baseline", None)]
     for i, (px, py) in enumerate(corners, 1):
@@ -229,7 +236,7 @@ def check_candidate_layouts(xml: Path) -> int:
     for name, candidate in cases:
         print(f"\nCASE {name}")
         try:
-            check_layout(xml, candidate=candidate)
+            check_pick_and_place_path(xml, candidate=candidate)
         except PathCheckError as error:
             logger.error("event=path_failed case=%s reason=%s", name, error)
             print(f"FAIL CASE {name}: {error}")
@@ -250,4 +257,4 @@ if __name__ == "__main__":
     logger.info("event=layout_check scene=%s corners=%s", SCENE, args.corners)
     if args.corners:
         raise SystemExit(check_candidate_layouts(SCENE))
-    check_layout(SCENE)
+    check_pick_and_place_path(SCENE)

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
-from check_mycobot_model import prepare_urdf
+from check_mycobot_model import download_and_prepare_urdf
 from check_neck_grasp import configure_model
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,7 @@ def add_wrist_camera(world: ET.Element) -> None:
 def main() -> None:
     """제조사 로봇 모델을 정리해 v0 장면에서 include할 파일을 생성한다."""
     with TemporaryDirectory(prefix="mycobot-v0-build-") as directory:
-        urdf, source = prepare_urdf(Path(directory))
+        urdf, source = download_and_prepare_urdf(Path(directory))
         configure_model(urdf, source)
         root = ET.parse(urdf.with_suffix(".xml")).getroot()
         include = ET.Element("mujocoinclude")

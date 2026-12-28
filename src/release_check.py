@@ -13,7 +13,7 @@ MAX_DROP_M = 0.005
 Bounds = tuple[float, float, float, float]
 
 
-def bottom_bounds(
+def projected_bottom_xy_bounds(
     center_xy: tuple[float, float], axis: tuple[float, float, float], radius_m: float
 ) -> Bounds:
     """박스 좌표계의 밑면 중심과 병 단위축으로 원판 투영 경계를 구한다."""
@@ -249,7 +249,7 @@ class ReleaseMonitor:
                 self.episode_id, sample.state, sample.time_s, self.drop_m,
             )
 
-    def result(self, *, elapsed_s: float) -> TrialResult:
+    def to_trial_result(self, *, elapsed_s: float) -> TrialResult:
         """대기 자세로 복귀한 완료 회차만 기존 집계 형식으로 변환한다."""
         if self.stopped or not (self.seated or self.seat_failed):
             raise ValueError("중단 또는 관측 중인 회차는 완료 결과로 변환할 수 없습니다.")

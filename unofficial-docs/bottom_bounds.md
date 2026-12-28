@@ -1,6 +1,6 @@
-# `bottom_bounds()`는 병 밑면의 네 끝을 어떻게 구할까?
+# `projected_bottom_xy_bounds()`는 병 밑면의 네 끝을 어떻게 구할까?
 
-[`bottom_bounds()`](../src/release_check.py#L14)는 **병 밑면만 위에서 봤을 때 왼쪽, 오른쪽, 아래쪽, 위쪽 끝이 어디인지** 숫자 네 개로 돌려준다. [`observe()`](../src/release_check.py#L111)는 그 숫자로 밑면 전체가 목표 칸 안에 들어가는지 확인한다.
+[`projected_bottom_xy_bounds()`](../src/release_check.py#L16)는 **병 밑면만 위에서 봤을 때 왼쪽, 오른쪽, 아래쪽, 위쪽 끝이 어디인지** 숫자 네 개로 돌려준다. [`observe()`](../src/release_check.py#L118)는 그 숫자로 밑면 전체가 목표 칸 안에 들어가는지 확인한다.
 
 ## 1. 병의 중심이 칸 안에 있어도 끝이 튀어나올 수 있다
 
@@ -18,7 +18,9 @@
 왼쪽 그림처럼 병을 똑바로 세우면 중심에서 네 방향 끝까지의 거리가 모두 반지름과 같다. 코드에서는 길이와 좌표에 미터(m)를 쓰므로 35 mm는 0.035 m, 25 mm는 0.025 m로 넣는다.
 
 ```python
-bottom_bounds(
+from src.release_check import projected_bottom_xy_bounds
+
+projected_bottom_xy_bounds(
     center_xy=(0.035, 0.035),  # 박스에서 본 병 밑면 중심 (x, y)
     axis=(0, 0, 1),            # 병 밑면 중심에서 병목 쪽으로 곧게 위를 향하는 화살표
     radius_m=0.025,            # 병 밑면 반지름
@@ -83,7 +85,7 @@ dy = 25 × √(1 − 0²)   = 25 mm
 | 똑바로 세움 | 43 ± 25 → 18~68 | 35 ± 25 → 10~60 | 아니요. 68이 67.5를 넘는다. |
 | 오른쪽으로 기울임 | 43 ± 20 → 23~63 | 35 ± 25 → 10~60 | 예. 네 끝이 모두 범위 안에 있다. |
 
-[`observe()`의 이 부분](../src/release_check.py#L121)이 표의 마지막 열을 계산한다. `sample.bottom_bounds`에는 앞에서 구한 숫자 네 개가 들어 있다.
+[`observe()`의 이 부분](../src/release_check.py#L128)이 표의 마지막 열을 계산한다. `sample.bottom_bounds`에는 앞에서 구한 숫자 네 개가 들어 있다.
 
 ```python
 left, right, lower, upper = self.target_bounds
@@ -93,4 +95,4 @@ inside = left <= x0 <= x1 <= right and lower <= y0 <= y1 <= upper
 
 가로와 세로가 **둘 다** 칸 안에 들어와야 `inside`가 `True`다. 비교에 `<=`를 쓰므로 끝이 경계에 정확히 닿아도 포함된다.
 
-**그럼 기울인 병도 안착에 성공할까?** 이 계산만으로는 알 수 없다. [요구사항 명세의 R-03](../docs/requirements.md#해제와-안착의-판정-시점)에 따르면, 목표 칸 바닥이 병의 밑면을 받치고 밑면 전체가 칸 안에 있는 상태가 1초 동안 이어져야 한다. `bottom_bounds()`가 알려 주는 것은 그중 밑면이 차지하는 범위다.
+**그럼 기울인 병도 안착에 성공할까?** 이 계산만으로는 알 수 없다. [요구사항 명세의 R-03](../docs/requirements.md#해제와-안착의-판정-시점)에 따르면, 목표 칸 바닥이 병의 밑면을 받치고 밑면 전체가 칸 안에 있는 상태가 1초 동안 이어져야 한다. `projected_bottom_xy_bounds()`가 알려 주는 것은 그중 밑면이 차지하는 범위다.

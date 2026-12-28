@@ -62,7 +62,7 @@ class Target:
         return self.position_m is not None and 0 <= self.error_m <= LIMIT
 
 
-def _caps(rgb, view: View, floor):
+def _detect_cap_centers(rgb, view: View, floor):
     """밝은 빨간색 뚜껑의 윤곽에서 실제 중심과 수평 오차를 추정한다.
 
     Args:
@@ -78,7 +78,7 @@ def _caps(rgb, view: View, floor):
         ValueError: 뚜껑 평면으로의 역투영이나 중심의 재투영에 실패한 경우.
 
     함수 상세 설명:
-        투입부에서는 _caps(frame.rgb, view, PICK_FLOOR)로 호출한다.
+        투입부에서는 _detect_cap_centers(frame.rgb, view, PICK_FLOOR)로 호출한다.
         색상·채도·명도(HSV)가 각각 0~8, 65~255, 200~255인 픽셀을
         남긴다. 투입부 영상은 양옆에 보이는 배치부 병을 제외하기 위해
         좌우에서 너비의 1/4씩을 가린다.
@@ -118,13 +118,13 @@ def _caps(rgb, view: View, floor):
         # 손가락에 일부 가려져도 남아 있는 원호가 반원보다 길면
         # 최소 외접원의 중심으로 뚜껑 중심을 복원할 수 있다.
         z = floor + CAP_HEIGHT
-        points = np.array([view.on_plane(p, z)[:2] for p in contour[:, 0]], np.float32)
+        points = np.array([view.unproject_to_z_plane(p, z)[:2] for p in contour[:, 0]], np.float32)
         center, radius = cv2.minEnclosingCircle(points)
         if abs(radius - CAP_RADIUS) > LIMIT:
             continue
         center = np.array(center)
         uv = view.project([*center, z])
-        pixel = np.linalg.norm(view.on_plane(uv + [0, 1], z)[:2] - center)
+        pixel = np.linalg.norm(view.unproject_to_z_plane(uv + [0, 1], z)[:2] - center)
         residual = abs(np.linalg.norm(points - center, axis=1) - CAP_RADIUS)
         error = np.quantile(residual, 0.65) + pixel
         if error <= LIMIT:
@@ -132,7 +132,7 @@ def _caps(rgb, view: View, floor):
     return result
 
 
-def _grid(rgb, view, proposal):
+def _refine_box_center(rgb, view, proposal):
     """박스 외벽과 칸막이의 경계선으로 박스 중심 추정치를 보정한다.
 
     Args:
@@ -147,8 +147,8 @@ def _grid(rgb, view, proposal):
         ValueError: 중심 투영에 실패하거나 필수 경계선이 누락된 경우.
 
     함수 상세 설명:
-        _empty_cell에서 _grid(rgb, view, proposal)을 호출해 병이 칸 중앙에서
-        조금 벗어나도 박스 자체의 경계를 기준으로 칸 위치를 구한다.
+        _find_empty_cell_center에서 이 함수를 호출한다. 병이 칸 중앙에서
+        조금 벗어나도 박스 자체의 경계를 기준으로 칸 위치를 구할 수 있다.
 
         핀홀 모델에서 벽 윗면까지의 깊이가 일정하므로 초점거리 fx(px)를
         깊이(m)로 나누면 벽 윗면의 축척(px/m)을 얻는다.
@@ -217,25 +217,25 @@ def _grid(rgb, view, proposal):
     return proposal + shift * [1, -1], error
 
 
-def _empty_cell(rgb, view, caps):
+def _find_empty_cell_center(rgb, view, caps):
     """세 병의 위치와 칸 바닥색을 대조해 2×2 박스에서 빈 칸 하나를 찾는다.
 
     Args:
         rgb: 배치부 원본 RGB 영상.
         view: 배치부 영상에 대응하는 카메라 보정 정보.
-        caps: _caps가 반환한 (중심 xy, 오차) 세 쌍(m).
+        caps: _detect_cap_centers가 반환한 (중심 xy, 오차) 세 쌍(m).
 
     Returns:
-        빈 칸의 베이스 기준 중심 xy 배열과 _grid가 추정한 수평 오차(m).
+        빈 칸의 베이스 기준 중심 xy 배열과 _refine_box_center가 추정한 수평 오차(m).
 
     Raises:
         ValueError: 격자 검출이나 투영에 실패하거나, 점유 상태가 모호하거나,
             바닥 검사 영역이 잘리거나 바닥색이 충분히 보이지 않는 경우.
 
     함수 상세 설명:
-        _empty_cell(rgb, view, caps)는 세 병이 서로 다른 칸에 놓였다고
+        _find_empty_cell_center(rgb, view, caps)는 세 병이 서로 다른 칸에 놓였다고
         가정한다. 이때 두 행과 두 열에 모두 병이 있으므로 각 축의 최솟값과
-        최댓값의 중점으로 박스 중심을 예측할 수 있다. _grid로 보정한 중심을
+        최댓값의 중점으로 박스 중심을 예측할 수 있다. _refine_box_center로 보정한 중심을
         O라 하면 네 칸의 중심은 O + (±PITCH/2, ±PITCH/2)다.
 
         각 뚜껑 중심 p_i에서 칸 중심 c_j까지의 거리로 최근접 칸을 정한다.
@@ -256,7 +256,7 @@ def _empty_cell(rgb, view, caps):
     """
     centers = np.array([xy for xy, _ in caps])
     proposal = (centers.max(axis=0) + centers.min(axis=0)) / 2
-    origin, error = _grid(rgb, view, proposal)
+    origin, error = _refine_box_center(rgb, view, proposal)
     cells = origin + PITCH / 2 * np.array([[-1, 1], [1, 1], [-1, -1], [1, -1]])
     distances = np.linalg.norm(centers[:, None] - cells, axis=2)
     empty = set(range(4)) - set(distances.argmin(axis=1))
@@ -277,7 +277,7 @@ def _empty_cell(rgb, view, caps):
     return xy, error
 
 
-def _estimate(frame, calibration, name, episode_id, now_s, max_age_s):
+def _estimate_neck_target(frame, calibration, name, episode_id, now_s, max_age_s):
     """촬영 정보를 검증하고 작업별 검출 결과를 병목 중심으로 변환한다.
 
     Args:
@@ -294,11 +294,11 @@ def _estimate(frame, calibration, name, episode_id, now_s, max_age_s):
 
     함수 상세 설명:
         estimate_pick과 estimate_place가 공유하는 처리 단계다. 카메라가
-        일치하면 calibration.view로 회차와 영상 나이를 확인하고, 같은
+        일치하면 calibration.view_for_frame으로 회차와 영상 나이를 확인하고, 같은
         프레임의 보정값으로 뚜껑을 검출한다.
 
         투입부는 뚜껑이 정확히 하나일 때 그 중심과 오차를 채택한다.
-        배치부는 정확히 세 개일 때 _empty_cell로 구한 빈 칸 중심과
+        배치부는 정확히 세 개일 때 _find_empty_cell_center로 구한 빈 칸 중심과
         격자 오차를 쓴다. 두 경우 모두 직립 병의 축이 베이스 +Z와
         평행하므로 수평 위치를 유지한 채 병목 높이를 적용한다.
 
@@ -326,12 +326,12 @@ def _estimate(frame, calibration, name, episode_id, now_s, max_age_s):
         )
         return invalid
     try:
-        view = calibration.view(
+        view = calibration.view_for_frame(
             frame, episode_id=episode_id, now_s=now_s, max_age_s=max_age_s
         )
         pick = name == "pickup_view"
         floor = PICK_FLOOR if pick else CELL_FLOOR
-        caps = _caps(frame.rgb, view, floor)
+        caps = _detect_cap_centers(frame.rgb, view, floor)
         expected = 1 if pick else 3
         if len(caps) != expected:
             logger.debug(
@@ -340,7 +340,7 @@ def _estimate(frame, calibration, name, episode_id, now_s, max_age_s):
                 episode_id, name, frame.time_s, expected, len(caps),
             )
             return invalid
-        xy, error = caps[0] if pick else _empty_cell(frame.rgb, view, caps)
+        xy, error = caps[0] if pick else _find_empty_cell_center(frame.rgb, view, caps)
     except InvalidFrameError:
         return invalid
     except ValueError as exc:
@@ -406,7 +406,7 @@ def estimate_pick(
             https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
             https://docs.opencv.org/4.x/d3/dc0/group__imgproc__shape.html
     """
-    return _estimate(frame, calibration, "pickup_view", episode_id, now_s, max_age_s)
+    return _estimate_neck_target(frame, calibration, "pickup_view", episode_id, now_s, max_age_s)
 
 
 def estimate_place(
@@ -448,4 +448,4 @@ def estimate_place(
             https://docs.opencv.org/4.x/da/d22/tutorial_py_canny.html
             https://docs.opencv.org/4.x/da/d97/tutorial_threshold_inRange.html
     """
-    return _estimate(frame, calibration, "packing_view", episode_id, now_s, max_age_s)
+    return _estimate_neck_target(frame, calibration, "packing_view", episode_id, now_s, max_age_s)

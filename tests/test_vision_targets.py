@@ -33,7 +33,7 @@ def scene():
     return model, data, Calibration(model)
 
 
-def check(target, expected):
+def assert_target_and_get_error_mm(target, expected):
     """추정 목표의 기준 좌표 오차와 유효성을 확인하고 오차를 mm로 반환한다."""
     assert target.valid and target.frame_id == "base"
     assert target.time_s == 1.25 and target.axis == (0, 0, 1)
@@ -44,8 +44,8 @@ def check(target, expected):
 
 
 @pytest.mark.parametrize("height", [720, 1080])
-def test_layouts(scene, height):
-    """“test layouts” 조건에서 기대하는 동작을 확인한다."""
+def test_pick_and_place_error_stays_within_2mm_across_layouts(scene, height):
+    """여러 배치와 해상도에서 파지·배치 목표의 오차가 2 mm 이내다."""
     model, data, calibration = scene
     box = model.body("packing_box")
     ids = [
@@ -62,7 +62,7 @@ def test_layouts(scene, height):
             data.joint("bottle_free").qpos[:2] = xy
             frame = camera.capture("pickup_view")
             result = estimate_pick(frame, calibration, **CLOCK)
-            pick.append(check(result, [*xy, 0.118]))
+            pick.append(assert_target_and_get_error_mm(result, [*xy, 0.118]))
         try:
             for direction in np.array(offsets):
                 dx, dy = direction * 0.0275
@@ -74,7 +74,7 @@ def test_layouts(scene, height):
                         data.joint(joint).qpos[:2] = xy
                     frame = camera.capture("packing_view")
                     result = estimate_place(frame, calibration, **CLOCK)
-                    place.append(check(result, [*cells[empty], 0.123]))
+                    place.append(assert_target_and_get_error_mm(result, [*cells[empty], 0.123]))
         finally:
             model.geom_pos[ids] = nominal
     print(height, "Pick / Place mm", np.round(pick, 3), np.round(place, 3))
@@ -116,8 +116,8 @@ def test_replay_and_rejection(scene, estimate, name):
 
 
 @pytest.mark.parametrize("estimate", [estimate_pick, estimate_place])
-def test_missing(estimate):
-    """“test missing” 조건에서 기대하는 동작을 확인한다."""
+def test_missing_frame_yields_invalid_target(estimate):
+    """프레임이 없으면 파지·배치 목표 모두 무효다."""
     assert not estimate(None, None, **CLOCK).valid
 
 

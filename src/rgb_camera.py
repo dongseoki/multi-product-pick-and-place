@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 CAMERAS = ("pickup_view", "packing_view", "wrist_view")
 
 
-def robot_joints(model):
+def robot_joint_ids(model):
     """v0 모델에서 팔과 그리퍼의 회전 관절을 모델 순서대로 찾는다.
 
     Args:
@@ -34,7 +34,7 @@ def robot_joints(model):
         v0 로봇의 회전 관절(Hinge Joint)은 각 배열에서 한 칸씩 차지하므로
         다음과 같이 시작 주소만으로 각도와 각속도를 읽을 수 있다.
 
-            ids = robot_joints(model)
+            ids = robot_joint_ids(model)
             angles = data.qpos[model.jnt_qposadr[ids]]
             rates = data.qvel[model.jnt_dofadr[ids]]
 
@@ -85,7 +85,7 @@ class Frame:
     time_s: float
     joints: JointSample | None = None
 
-    def bgr(self):
+    def to_bgr(self):
         """OpenCV에서 BGR 순서를 기대하는 함수에 쓸 영상으로 변환한다.
 
         Returns:
@@ -93,14 +93,14 @@ class Frame:
             [255, 0, 0]은 [0, 0, 255]가 된다. 원본 RGB 배열은 유지된다.
 
         함수 상세 설명:
-            cv2.imwrite("frame.png", frame.bgr())처럼 BGR 입력을 받는
+            cv2.imwrite("frame.png", frame.to_bgr())처럼 BGR 입력을 받는
             함수에 전달할 때 쓴다. COLOR_RGB2BGR은 각 픽셀의 빨강과 파랑
             채널을 교환하며 밝기 값이나 픽셀 위치는 바꾸지 않는다.
 
                 bgr[v, u] = rgb[v, u, ::-1]
 
             병뚜껑 검출처럼 cv2.COLOR_RGB2HSV를 지정하는 경우에는
-            frame.rgb를 그대로 전달한다. 먼저 bgr()을 호출하면 빨강과
+            frame.rgb를 그대로 전달한다. 먼저 to_bgr()을 호출하면 빨강과
             파랑이 바뀐 상태로 색상 범위를 검사하게 된다.
 
             참고 자료:
@@ -109,7 +109,7 @@ class Frame:
         """
         return cv2.cvtColor(self.rgb, cv2.COLOR_RGB2BGR)
 
-    def valid(self, episode_id, now_s, max_age_s):
+    def is_valid_for(self, episode_id, now_s, max_age_s):
         """영상 형식, 카메라 이름, 회차, 촬영 시각과 관절 표본을 검사한다.
 
         Args:
@@ -124,7 +124,7 @@ class Frame:
 
         함수 상세 설명:
             인식 결과를 현재 회차의 로봇 동작에 사용하기 전에 검사한다.
-            예를 들어 frame.valid(7, 1.26, 0.02)는 7회차의 시뮬레이션
+            예를 들어 frame.is_valid_for(7, 1.26, 0.02)는 7회차의 시뮬레이션
             시각 1.26초를 기준으로 다음 시간 조건을 적용한다.
 
                 0 <= now_s - frame.time_s <= max_age_s
@@ -215,7 +215,7 @@ class Camera:
         self.model = model
         self.data = data
         self.episode_id = episode_id
-        ids = robot_joints(model)
+        ids = robot_joint_ids(model)
         self.q = model.jnt_qposadr[ids]
         self.v = model.jnt_dofadr[ids]
         self.snapshot = mj.MjData(model)
@@ -291,7 +291,7 @@ class Camera:
             진행시키지 않고 해당 자세로 장면을 갱신할 수 있다.
 
             영상과 관절 표본에는 같은 snap.time을 기록한다. 이후 팔이 움직여도
-            Calibration.view는 frame.joints.position으로 촬영 순간의 손목
+            Calibration.view_for_frame은 frame.joints.position으로 촬영 순간의 손목
             자세를 계산할 수 있다.
 
             참고 자료:

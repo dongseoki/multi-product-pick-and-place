@@ -11,7 +11,7 @@ class EpisodeManager:
         self.task_manager = task_manager
 
     def run(self, episode_id=1):
-        """한 애피소드 실행의 시작과 종료를 기록한다."""
+        """현재는 회차 시작과 종료만 기록한다. 환경 초기화와 작업 실행은 미구현 상태다."""
         logger.info("episode=%s start", episode_id)
 
         # TODO 애피소드 매니저 로직 구현.

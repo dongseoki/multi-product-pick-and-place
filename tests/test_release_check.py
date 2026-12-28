@@ -2,15 +2,15 @@
 
 import pytest
 
-from src.judge import judge_episode
-from src.release_check import ReleaseKind, ReleaseMonitor, TrialSample, bottom_bounds
+from src.judge import judge_trial_batch
+from src.release_check import ReleaseKind, ReleaseMonitor, TrialSample, projected_bottom_xy_bounds
 
 
 def sample(t, z=0.003, **kwargs):
     """지정한 시각과 조건을 담은 시험용 물리 관측을 만든다."""
     return TrialSample(time_s=t, bottle_bottom_z=z, **{
         "state": "S7", "gripper_support": False,
-        "bottom_bounds": bottom_bounds((0.035, 0.035), (0, 0, 1), 0.025),
+        "bottom_bounds": projected_bottom_xy_bounds((0.035, 0.035), (0, 0, 1), 0.025),
         **kwargs,
     })
 
@@ -46,11 +46,11 @@ def test_one_second_from_target_support(gap):
     check.observe(sample(start + 1, 0, floor_support="TARGET"))
     assert check.seated and not check.stopped
     assert not check.box_wall_contact
-    assert judge_episode([check.result(elapsed_s=4)] * 10)
+    assert judge_trial_batch([check.to_trial_result(elapsed_s=4)] * 10)
 
 
-def test_gap_over_limit():
-    """“test gap over limit” 조건에서 기대하는 동작을 확인한다."""
+def test_excess_release_gap_stops_trial():
+    """해제 간격이 5 mm를 넘으면 회차가 즉시 중단된다."""
     check = monitor()
     check.observe(sample(1, 0.00501))
     assert check.stopped and check.kind == ReleaseKind.PROHIBITED
@@ -66,12 +66,12 @@ def test_excess_descent_even_on_landing(support):
     assert check.kind == ReleaseKind.PROHIBITED and check.stopped
 
 
-OUTSIDE = bottom_bounds((0.043, 0.035), (0, 0, 1), 0.025)
+OUTSIDE = projected_bottom_xy_bounds((0.043, 0.035), (0, 0, 1), 0.025)
 
 
 def test_projected_disk():
     """“test projected disk” 조건에서 기대하는 동작을 확인한다."""
-    assert bottom_bounds((0.043, 0.035), (0.6, 0, 0.8), 0.025) == pytest.approx(
+    assert projected_bottom_xy_bounds((0.043, 0.035), (0.6, 0, 0.8), 0.025) == pytest.approx(
         (0.023, 0.063, 0.010, 0.060)
     )
     check = monitor()
@@ -102,11 +102,11 @@ def test_contact_during_allowed_drop(event, reason):
     assert check.stopped and check.violations == {reason}
     assert check.kind == ReleaseKind.ALLOWED
     with pytest.raises(ValueError):
-        check.result(elapsed_s=4)
+        check.to_trial_result(elapsed_s=4)
 
 
-def test_contacts_before_pick():
-    """“test contacts before pick” 조건에서 기대하는 동작을 확인한다."""
+def test_first_sample_records_both_contact_violations():
+    """첫 관측에서 발생한 인쇄면과 기존 병 접촉을 모두 기록한다."""
     check = monitor(print_contact=True, neighboring_bottle_contact=True)
     assert check.violations == {"R-01", "R-04"}
 
@@ -150,7 +150,7 @@ def test_direct_misplacement_is_not_a_drop():
     check = monitor()
     check.observe(sample(1, 0, floor_support="OTHER"))
     assert check.seat_failed and not check.stopped
-    assert not check.result(elapsed_s=4).dropped
+    assert not check.to_trial_result(elapsed_s=4).dropped
 
 
 def test_contacts_after_seating_still_stop_trial():
@@ -159,14 +159,16 @@ def test_contacts_after_seating_still_stop_trial():
     check.observe(sample(1, 0, floor_support="TARGET"))
     check.observe(sample(2, 0, floor_support="TARGET"))
     assert check.seated
-    assert check.observe(sample(3, 0, state="S9", print_contact=True))
+    should_stop = check.observe(sample(3, 0, state="S9", print_contact=True))
+    assert should_stop
     assert check.violations == {"R-01"}
 
 
 def test_simultaneous_violations_and_step_history():
     """“test simultaneous violations and step history” 조건에서 기대하는 동작을 확인한다."""
     check = monitor()
-    assert check.observe(sample(1, 0.006, print_contact=True, neighboring_bottle_contact=True))
+    should_stop = check.observe(sample(1, 0.006, print_contact=True, neighboring_bottle_contact=True))
+    assert should_stop
     assert check.violations == {"R-01", "R-02", "R-04"}
     before, loss = check.history
     assert before.release_s is None and loss.release_s == 1
@@ -205,7 +207,8 @@ def test_log_all_stop_reasons_once(caplog):
     check = monitor()
     check.observe(sample(1))
     for t in (1.1, 1.2):
-        assert check.observe(sample(t, -0.003, print_contact=True, neighboring_bottle_contact=True))
+        should_stop = check.observe(sample(t, -0.003, print_contact=True, neighboring_bottle_contact=True))
+        assert should_stop
     error, = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
     assert "R-01,R-02,R-04" in error and "drop_m=0.006" in error
     assert "state=S7" in error and "sim_time_s=1.1" in error

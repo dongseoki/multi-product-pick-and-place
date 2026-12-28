@@ -18,7 +18,7 @@ COLLADA_NS = {"c": "http://www.collada.org/2005/11/COLLADASchema"}
 DRIVE = "gripper_controller"
 
 
-def prepare_urdf(directory: Path) -> tuple[Path, ET.Element]:
+def download_and_prepare_urdf(directory: Path) -> tuple[Path, ET.Element]:
     """지정한 작업 디렉터리에 MuJoCo용 URDF와 OBJ 메시를 준비한다.
 
     변환한 URDF의 경로와 관절 연동 정보를 읽을 수 있는 XML 루트 요소를 반환한다.
@@ -43,7 +43,7 @@ def prepare_urdf(directory: Path) -> tuple[Path, ET.Element]:
     sources = {mesh.attrib["filename"].removeprefix("package://") for mesh in meshes}
     converted = {source: f"mesh_{i}.obj" for i, source in enumerate(sorted(sources))}
 
-    def convert(source: str) -> None:
+    def download_and_convert_mesh(source: str) -> None:
         """COLLADA 메시를 내려받아 단위 정보를 반영한 OBJ로 저장한다."""
         obj = directory / converted[source]
         dae = obj.with_suffix(".dae")
@@ -57,7 +57,7 @@ def prepare_urdf(directory: Path) -> tuple[Path, ET.Element]:
 
     # 메시 변환을 병렬로 완료한 뒤 URDF가 로컬 OBJ를 참조하도록 경로를 바꾼다.
     with ThreadPoolExecutor(max_workers=5) as pool:
-        for _ in pool.map(convert, sorted(sources)):
+        for _ in pool.map(download_and_convert_mesh, sorted(sources)):
             pass
     for mesh in meshes:
         source = mesh.attrib["filename"].removeprefix("package://")
@@ -133,7 +133,7 @@ def check_kinematics(model: mujoco.MjModel, robot: ET.Element) -> None:
 def main() -> None:
     """임시 디렉터리에서 제조사 모델을 준비하고 기구학 검사를 실행한다."""
     with TemporaryDirectory(prefix="mycobot-smoke-") as scratch:
-        path, robot = prepare_urdf(Path(scratch))
+        path, robot = download_and_prepare_urdf(Path(scratch))
         check_kinematics(mujoco.MjModel.from_xml_path(str(path)), robot)
 
 

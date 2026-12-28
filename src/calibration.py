@@ -6,13 +6,13 @@ from dataclasses import dataclass
 import mujoco as mj
 import numpy as np
 
-from .rgb_camera import CAMERAS, Frame, robot_joints
+from .rgb_camera import CAMERAS, Frame, robot_joint_ids
 
 logger = logging.getLogger(__name__)
 
 
 class InvalidFrameError(ValueError):
-    """Frame.valid에서 이미 거부 사유를 기록한 입력이다."""
+    """Frame.is_valid_for에서 이미 거부 사유를 기록한 입력이다."""
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,7 @@ class View:
             raise ValueError("point outside camera half-space")
         return uvw[:2] / uvw[2]
 
-    def on_plane(self, pixel, z_m):
+    def unproject_to_z_plane(self, pixel, z_m):
         """광학 중심에서 픽셀을 지나는 직선이 지정한 수평면과 만나는 점을 구한다.
 
         Args:
@@ -95,7 +95,7 @@ class View:
 
         함수 상세 설명:
             병뚜껑 윗면의 높이 z_cap(m)를 알면 윤곽의 각 픽셀을
-            view.on_plane((u, v), z_cap)으로 변환해 실제 지름을 추정할 수 있다.
+            view.unproject_to_z_plane((u, v), z_cap)으로 변환해 실제 지름을 추정할 수 있다.
             한 픽셀에 여러 깊이의 점이 투영되므로 높이를 잘못 지정하면
             복원한 위치와 크기에도 오차가 생긴다.
 
@@ -135,8 +135,8 @@ class Calibration:
     Example:
         calibration = Calibration(model)
         # 7번 회차의 1.25초에 촬영한 1920×1080 배치부 영상 예시
-        view = calibration.view(frame, episode_id=7, now_s=1.26, max_age_s=0.02)
-        xyz_m = view.on_plane((959.5, 539.5), z_m=-0.007)
+        view = calibration.view_for_frame(frame, episode_id=7, now_s=1.26, max_age_s=0.02)
+        xyz_m = view.unproject_to_z_plane((959.5, 539.5), z_m=-0.007)
     """
 
     def __init__(self, model):
@@ -146,7 +146,7 @@ class Calibration:
             model: 카메라 위치(m), 방향과 로봇 관절 구조를 정의한 v0 MjModel.
 
         Returns:
-            None. 계산 결과는 이후 view 호출에서 재사용한다.
+            None. 계산 결과는 이후 view_for_frame 호출에서 재사용한다.
 
         Raises:
             ValueError: v0 관절 구성이 맞지 않거나 손목 카메라가 gripper_base에
@@ -174,7 +174,7 @@ class Calibration:
         """
         self._model = model
         self._fk = mj.MjData(model)
-        self._q = model.jnt_qposadr[robot_joints(model)]
+        self._q = model.jnt_qposadr[robot_joint_ids(model)]
         mj.mj_kinematics(model, self._fk)
         self._mounts = {}
         for name in CAMERAS:
@@ -205,7 +205,7 @@ class Calibration:
             3×3 회전행렬을 순서대로 담은 튜플.
 
         함수 상세 설명:
-            손목이 회전하면 장착 위치의 변위도 함께 회전한다. view에서
+            손목이 회전하면 장착 위치의 변위도 함께 회전한다. view_for_frame에서
             순기구학을 갱신한 뒤 _to_base(body_id, offset, rotation)을 호출해
             그 시점의 광학 중심과 방향을 얻는다.
 
@@ -226,7 +226,7 @@ class Calibration:
         axes = body.xmat.reshape(3, 3)
         return body.xpos + axes @ offset, axes @ rotation
 
-    def view(self, frame: Frame, *, episode_id, now_s, max_age_s) -> View:
+    def view_for_frame(self, frame: Frame, *, episode_id, now_s, max_age_s) -> View:
         """촬영 시점의 카메라 자세와 영상 해상도에 맞는 변환 정보를 만든다.
 
         MuJoCo의 수직 화각(fovy)은 도(°) 단위다. 예를 들어 투입부의 41°를
@@ -241,15 +241,15 @@ class Calibration:
 
         Returns:
             이 프레임의 내부 행렬, 베이스 기준 광학 중심과 회전행렬을 담은 View.
-            project로 공간 점을 픽셀로, on_plane으로 픽셀을 수평면 위 점으로 바꾼다.
+            project로 공간 점을 픽셀로, unproject_to_z_plane으로 픽셀을 수평면 위 점으로 바꾼다.
 
         Raises:
             ValueError: 영상 형식, 카메라 이름, 회차, 시각 또는 관절 표본이
-                Frame.valid 검사를 통과하지 못한 경우.
+                Frame.is_valid_for 검사를 통과하지 못한 경우.
 
         함수 상세 설명:
             검출한 픽셀을 변환하기 전에 프레임마다 호출한다. 예를 들어
-            calibration.view(frame, episode_id=7, now_s=1.26, max_age_s=0.02)는
+            calibration.view_for_frame(frame, episode_id=7, now_s=1.26, max_age_s=0.02)는
             7회차에서 최근 20 ms 이내에 촬영한 영상을 사용한다.
 
             손목 영상은 촬영 후에도 팔이 움직일 수 있다. 촬영 당시의 관절각을
@@ -274,7 +274,7 @@ class Calibration:
                 OpenCV 내부 행렬
                 https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
         """
-        if not frame.valid(episode_id, now_s, max_age_s):
+        if not frame.is_valid_for(episode_id, now_s, max_age_s):
             raise InvalidFrameError("invalid or stale camera frame")
         name = frame.camera_id
         origin, rotation = self._mounts[name]
