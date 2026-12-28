@@ -1,0 +1,120 @@
+2026-12-28 07:13:58,258 [INFO] [episode_manager] episode=1 start
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S0 to=S1
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S1 to=S2
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S2 to=S3
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S3 to=S4
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S4 to=S5
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S5 to=S6
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S6 to=S7
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S7 to=S8
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S8 to=S9
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=1 from=S9 to=S10
+2026-12-28 07:13:58,258 [INFO] [episode_manager] episode=1 end
+2026-12-28 07:13:58,258 [INFO] [episode_manager] episode=2 start
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S0 to=S1
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S1 to=S2
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S2 to=S3
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S3 to=S4
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S4 to=S5
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S5 to=S6
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S6 to=S7
+2026-12-28 07:13:58,258 [INFO] [task_manager] episode=2 from=S7 to=S8
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=2 from=S8 to=S9
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=2 from=S9 to=S10
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=2 end
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=3 start
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S0 to=S1
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S1 to=S2
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S2 to=S3
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S3 to=S4
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S4 to=S5
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S5 to=S6
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S6 to=S7
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S7 to=S8
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S8 to=S9
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=3 from=S9 to=S10
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=3 end
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=4 start
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S0 to=S1
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S1 to=S2
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S2 to=S3
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S3 to=S4
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S4 to=S5
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S5 to=S6
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S6 to=S7
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S7 to=S8
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S8 to=S9
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=4 from=S9 to=S10
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=4 end
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=5 start
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S0 to=S1
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S1 to=S2
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S2 to=S3
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S3 to=S4
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S4 to=S5
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S5 to=S6
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S6 to=S7
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S7 to=S8
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S8 to=S9
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=5 from=S9 to=S10
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=5 end
+2026-12-28 07:13:58,259 [INFO] [episode_manager] episode=6 start
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=6 from=S0 to=S1
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=6 from=S1 to=S2
+2026-12-28 07:13:58,259 [INFO] [task_manager] episode=6 from=S2 to=S3
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S3 to=S4
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S4 to=S5
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S5 to=S6
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S6 to=S7
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S7 to=S8
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S8 to=S9
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=6 from=S9 to=S10
+2026-12-28 07:13:58,260 [INFO] [episode_manager] episode=6 end
+2026-12-28 07:13:58,260 [INFO] [episode_manager] episode=7 start
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S0 to=S1
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S1 to=S2
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S2 to=S3
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S3 to=S4
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S4 to=S5
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S5 to=S6
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S6 to=S7
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S7 to=S8
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S8 to=S9
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=7 from=S9 to=S10
+2026-12-28 07:13:58,260 [INFO] [episode_manager] episode=7 end
+2026-12-28 07:13:58,260 [INFO] [episode_manager] episode=8 start
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S0 to=S1
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S1 to=S2
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S2 to=S3
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S3 to=S4
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S4 to=S5
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S5 to=S6
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S6 to=S7
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S7 to=S8
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S8 to=S9
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=8 from=S9 to=S10
+2026-12-28 07:13:58,260 [INFO] [episode_manager] episode=8 end
+2026-12-28 07:13:58,260 [INFO] [episode_manager] episode=9 start
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S0 to=S1
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S1 to=S2
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S2 to=S3
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S3 to=S4
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S4 to=S5
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S5 to=S6
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S6 to=S7
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S7 to=S8
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S8 to=S9
+2026-12-28 07:13:58,260 [INFO] [task_manager] episode=9 from=S9 to=S10
+2026-12-28 07:13:58,261 [INFO] [episode_manager] episode=9 end
+2026-12-28 07:13:58,261 [INFO] [episode_manager] episode=10 start
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S0 to=S1
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S1 to=S2
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S2 to=S3
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S3 to=S4
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S4 to=S5
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S5 to=S6
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S6 to=S7
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S7 to=S8
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S8 to=S9
+2026-12-28 07:13:58,261 [INFO] [task_manager] episode=10 from=S9 to=S10
+2026-12-28 07:13:58,261 [INFO] [episode_manager] episode=10 end

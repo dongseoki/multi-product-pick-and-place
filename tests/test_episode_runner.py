@@ -1,4 +1,4 @@
-"""설치한 ROS 2 실행 파일과 런처가 임시 회차 한 번을 완료하는지 확인한다."""
+"""설치한 ROS 2 실행 파일과 런처의 임시 10회 실행을 검증한다."""
 
 import os
 import re
@@ -13,16 +13,21 @@ import pytest
     ["ros2", "run", "multi_ppp_application", "episode_runner"],
     ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py"],
 ], ids=["run", "launch"])
-def test_single_episode(command, tmp_path):
-    """저장소 밖에서 시작과 종료가 순서대로 한 번씩 출력되고 정상 종료한다."""
+def test_ten_episodes(command, tmp_path):
+    """저장소 밖에서 10회분의 시작, 전이, 종료를 순서대로 출력하고 정상 종료한다."""
     result = subprocess.run(
         command, cwd=tmp_path, text=True, timeout=20,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         env={**os.environ, "PPP_LOG_LEVEL": "INFO", "PPP_LOG_FILE": ""},
     )
     assert result.returncode == 0, result.stdout
-    assert re.findall(r"episode=\d+ (?:start|end)\b", result.stdout) == [
-        "episode=1 start", "episode=1 end",
-    ], result.stdout
+    expected = []
+    for episode in range(1, 11):
+        expected.append(f"episode={episode} start")
+        expected.extend(
+            f"episode={episode} from=S{state} to=S{state + 1}" for state in range(10)
+        )
+        expected.append(f"episode={episode} end")
+    assert re.findall(r"episode=.*", result.stdout) == expected, result.stdout
     if command[1] == "launch":
         assert "process has finished cleanly" in result.stdout, result.stdout
