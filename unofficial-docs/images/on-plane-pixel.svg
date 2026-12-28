@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="423" viewBox="0 0 900 423" role="img" aria-labelledby="title desc">
+  <title id="title">영상 중앙에서 픽셀까지의 가로 차이를 방향으로 바꾸기</title>
+  <desc id="desc">영상 중앙에서 오른쪽으로 288.86 px 떨어진 픽셀을 고른다. 초점거리 1444.30 px로 나누면 전방으로 1만큼 갈 때 오른쪽으로 0.2만큼 가는 방향이다.</desc>
+  <style>
+    text {font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',NanumGothic,sans-serif;fill:#183147;font-size:18px;text-anchor:middle}
+    .head {font-size:22px;font-weight:bold}
+    .axis {fill:none;stroke:#8492a6;stroke-width:1.6;stroke-dasharray:6 5}
+    .blue {fill:#224ea8;font-weight:bold}
+    .green {fill:#076a5e;font-weight:bold}
+    .dim {stroke:#435970;fill:none;stroke-width:1.7}
+  </style>
+  <rect width="900" height="423" rx="14" fill="white"/>
+  <path d="M450 22V404" stroke="#d5e0e7" stroke-width="2"/>
+  <text class="head" x="226" y="37">카메라 영상에서 픽셀 고르기</text>
+  <text class="head" x="675" y="37">옆에서 본 시선 방향</text>
+  <rect x="34" y="102" width="384" height="216" rx="3" fill="#f2f6fa" stroke="#41566e" stroke-width="2"/>
+  <path d="M34 210H418 M226 102V318" class="axis"/>
+  <path d="M34 91H110L102 86 M110 91L102 96 M23 102V168L18 160 M23 168L28 160" class="dim"/>
+  <text x="127" y="95">u</text>
+  <text x="22" y="191">v</text>
+  <path d="M226 210H283.77" stroke="#275ac0" stroke-width="3"/>
+  <path d="M283.77 151V210" class="axis"/>
+  <path d="M226 161H283.77 M226 155V167 M283.77 155V167" class="dim"/>
+  <text x="255" y="146" class="blue">288.86 px</text>
+  <path d="M226 210L174 245H140 M284 210L322 245H361" class="dim"/>
+  <circle cx="226" cy="210" r="6" fill="#344b62"/>
+  <circle cx="283.77" cy="210" r="7" fill="#275ac0" stroke="white" stroke-width="1.5"/>
+  <text x="140" y="270">영상 중앙</text>
+  <text x="140" y="295">(959.5, 539.5)</text>
+  <text class="blue" x="322" y="270">선택한 픽셀</text>
+  <text class="blue" x="322" y="295">(1248.36, 539.5)</text>
+  <text x="226" y="376" class="blue">1248.36 − 959.5 = 288.86 px</text>
+  <path d="M630 81V306H675Z" fill="#e0f2ee"/>
+  <path d="M630 81V306 M590 81H630 M590 306H630" class="axis"/>
+  <path d="M590 81V306 M584 81H596 M584 306H596" class="dim"/>
+  <text x="545" y="188">전방</text>
+  <text x="545" y="214">1</text>
+  <path d="M630 81L675 306" stroke="#275ac0" stroke-width="3.5"/>
+  <path d="M646 202L662 199L657 218Z" fill="#275ac0"/>
+  <path d="M630 306H675" stroke="#08766c" stroke-width="4"/>
+  <circle cx="630" cy="81" r="6" fill="#344b62"/>
+  <circle cx="675" cy="306" r="6" fill="#275ac0"/>
+  <text x="728" y="88">카메라 중심</text>
+  <text x="746" y="192" class="blue">픽셀 방향</text>
+  <text x="764" y="313" class="green">오른쪽 0.2</text>
+  <text x="675" y="376" class="green">288.86 ÷ 1444.30 ≈ 0.2</text>
+</svg>

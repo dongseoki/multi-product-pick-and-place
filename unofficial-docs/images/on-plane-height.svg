@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="506" viewBox="0 0 900 506" role="img" aria-labelledby="title desc">
+  <title id="title">같은 픽셀에서 높이에 따라 달라지는 위치</title>
+  <desc id="desc">배치부 카메라의 한 광선이 뚜껑 높이에서 A를 지나 바닥 높이에서 B에 닿는다. A와 B는 높이가 150 mm, 수평 위치가 30 mm 다르다.</desc>
+  <style>
+    text {font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',NanumGothic,sans-serif;fill:#183147;font-size:18px}
+    .head {font-size:22px;font-weight:bold;text-anchor:middle}
+    .axis {fill:none;stroke:#8492a6;stroke-width:1.7;stroke-dasharray:6 5}
+    .ray {stroke:#275ac0;stroke-width:3.5;fill:none}
+    .blue {fill:#224ea8;font-weight:bold}
+    .green {fill:#076a5e;font-weight:bold}
+    .orange {fill:#a53615;font-weight:bold}
+    .dim {stroke:#435970;fill:none;stroke-width:1.7}
+    .bottle {fill:#e5f1f3;stroke:#476270;stroke-width:2}
+  </style>
+  <rect width="900" height="506" rx="14" fill="white"/>
+  <path d="M420 22V484" stroke="#d5e0e7" stroke-width="2"/>
+  <text class="head" x="210" y="37">옆에서 본 카메라와 병</text>
+  <text class="head" x="660" y="37">병 주변을 확대하면</text>
+  <g transform="translate(165 85)">
+    <rect x="-28" y="-31" width="56" height="21" fill="#334c63" rx="4"/>
+    <path d="M-16 -10H16L21 0H-21Z" fill="#53738a"/>
+    <text x="44" y="-4">카메라 중심</text>
+    <text x="44" y="20">z = 738 mm</text>
+    <path d="M0 0V372.5" class="axis"/>
+    <path d="M-140 372.5H230" stroke="#445f73" stroke-width="3"/>
+    <path d="M-140 297.5H230" stroke="#328a80" stroke-width="1.8" stroke-dasharray="6 5"/>
+    <path class="bottle" d="M47 372.5V322Q47 317 53 313V305H66V313Q72 317 72 322V372.5Z"/>
+    <rect x="52" y="297.5" width="15" height="8" fill="#0a7a6a"/>
+    <path d="M0 0L59.5 297.5" class="ray"/>
+    <path d="M59.5 297.5L74.5 372.5" class="ray" stroke-dasharray="6 4"/>
+    <circle r="5" fill="#275ac0"/>
+    <path d="M-68 0V297.5M-75 0H-61M-75 297.5H-61" class="dim"/>
+    <text x="-79" y="160" text-anchor="middle" transform="rotate(-90 -79 160)">595 mm</text>
+    <text x="-13" y="145" transform="rotate(-90 -13 145)" text-anchor="middle">수직 방향</text>
+    <text x="60" y="146" class="blue">선택한 픽셀의</text>
+    <text x="60" y="171" class="blue">시선 방향</text>
+    <path d="M57 158H32" class="ray" style="stroke-width:1.5"/>
+    <circle cx="59.5" cy="297.5" r="5" fill="#08766c"/>
+    <rect x="69.5" y="367.5" width="10" height="10" fill="#bd461d"/>
+    <text x="92" y="287" class="green">A 뚜껑 윗면</text>
+    <text x="92" y="361" class="orange">B 칸 바닥</text>
+  </g>
+  <path class="bottle" d="M540 388V222Q540 206 560 198V164H600V198Q620 206 620 222V388Z"/>
+  <rect x="556" y="148" width="48" height="22" rx="3" fill="#93d5cb" stroke="#08766c" stroke-width="2"/>
+  <path d="M450 148H864" stroke="#328a80" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M450 388H864" stroke="#445f73" stroke-width="3"/>
+  <path d="M580 148V449 M628 388V449" class="axis"/>
+  <path d="M564 68L580 148" class="ray"/>
+  <path d="M580 148L628 388" class="ray" stroke-dasharray="8 6"/>
+  <circle cx="580" cy="148" r="7" fill="#08766c" stroke="white" stroke-width="1.5"/>
+  <rect x="621" y="381" width="14" height="14" fill="#bd461d" stroke="white" stroke-width="1.5"/>
+  <path d="M485 148V388 M478 148H492 M478 388H492" class="dim"/>
+  <text x="473" y="268" transform="rotate(-90 473 268)" text-anchor="middle">150 mm</text>
+  <text x="628" y="106" class="green">A  뚜껑 윗면으로 계산</text>
+  <text x="628" y="132">z = 143 mm</text>
+  <text x="654" y="345" class="orange">B  칸 바닥으로 계산</text>
+  <text x="654" y="371">z = −7 mm</text>
+  <path d="M640 240L601 253" class="dim"/>
+  <text x="649" y="234" class="blue">같은 방향으로</text>
+  <text x="649" y="260" class="blue">연장한 선</text>
+  <path d="M580 434H628 M580 427V441 M628 427V441" class="dim"/>
+  <text x="604" y="472" text-anchor="middle" class="orange">가로 차이 30 mm</text>
+</svg>
