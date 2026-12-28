@@ -7,7 +7,8 @@
 ```mermaid
 flowchart LR
     subgraph COMMON[공통 소프트웨어]
-        Launcher[Launcher<br/>multi_pick_and_place_launcher.py] --> Episode[Episode Manager<br/>episode_manager.py]
+        Launcher[ROS 2 Launch<br/>multi_ppp_launch.py] --> Runner[Episode Runner<br/>episode_runner.py]
+        Runner --> Episode[Episode Manager<br/>episode_manager.py]
         Episode --> Task[Task Manager<br/>FSM, task_manager.py]
         Stop[Episode Stop Monitor] --> Task
         Task --> Perception[Perception]
