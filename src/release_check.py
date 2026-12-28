@@ -116,24 +116,38 @@ class ReleaseMonitor:
             self.history and sample.time_s <= self.history[-1].sample.time_s
         ):
             raise ValueError("회차의 관측 시각은 유한하고 순서대로 증가해야 합니다.")
+
+        # 병 밑면 전체가 목표 칸 안에 있는지 확인하고, 칸 바닥과의 수직 간격(m)을 구한다.
         left, right, lower, upper = self.target_bounds
         x0, x1, y0, y1 = sample.bottom_bounds
         inside = left <= x0 <= x1 <= right and lower <= y0 <= y1 <= upper
         gap = sample.bottle_bottom_z - self.floor_z
+
+        # R 번호는 docs/requirements.md의 '요구사항 표'에 정의되어 있다.
+        # R-06은 박스 벽에 한 번이라도 닿았는지 진단용으로만 기록한다.
         self.box_wall_contact |= sample.box_wall_contact
+        # R-01은 로봇팔이나 그리퍼가 대상 병 몸통(인쇄면)에 닿으면 위반이다.
         if sample.print_contact:
             self.violations.add("R-01")
+        # R-04는 로봇팔·그리퍼 또는 대상 병이 이미 적재된 세 병 중 하나라도 건드리면 위반이다.
         if sample.neighboring_bottle_contact:
             self.violations.add("R-04")
 
         if self.release is None and sample.gripper_support:
+            # 그리퍼로 병을 들어 올린 뒤에는 병이 다시 바닥에 닿아도 _lifted를 True로 유지한다.
             self._lifted |= sample.floor_support == "NONE"
+            # R-02에서 공중 해제를 허용하려면 그리퍼 지지가 사라지기 전에 개방 명령이 적용돼야 한다.
+            # S7(그리퍼 열기)에서 첫 명령 시각만 기록하고, S7을 벗어나면 지운다.
             if sample.state != "S7":
                 self._open_s = None
             elif self._lifted and sample.open_applied and self._open_s is None:
                 self._open_s = sample.time_s
         elif self._lifted:
+            # 들어 올린 뒤 그리퍼 지지가 처음 사라진 순간이 실제 해제 시점이다.
+            # 이때부터 금지 낙하(R-02)와 목표 칸에서의 연속 1초 안착(R-03)을 확인한다.
             self._observe_placement(sample, gap, inside)
+
+        # 같은 스텝의 접촉과 낙하 위반을 모두 확인한 뒤 관측 기록을 남기고 중단 여부를 반환한다.
         self.history.append(
             StepRecord(
                 sample, gap, inside, self._open_s,
@@ -144,29 +158,43 @@ class ReleaseMonitor:
 
     def _observe_placement(self, sample: TrialSample, gap: float, inside: bool) -> None:
         """해제 후 하강량, 목표 칸 지지 및 1초 안착 유지 조건을 갱신한다."""
+        # 판정 기준은 docs/requirements.md의 '해제와 안착의 판정 시점'을 따른다.
+        # 다른 바닥(OTHER)이 병을 받쳐도 낙하는 끝난다. 목표 칸 안착 여부는 아래에서 따로 확인한다.
         supported = sample.floor_support != "NONE"
         if self.release is None:
+            # 그리퍼 지지가 사라진 순간의 조건을 한 번만 저장하고 해제 유형을 분류한다.
             self.release = ReleaseSample(
                 sample.time_s, sample.state, self._open_s, gap, inside, supported
             )
             self.kind = classify_release(self.release)
 
         if self.first_support_s is None:
+            # 해제 위치에서 가장 많이 내려간 거리를 첫 바닥 지지 스텝까지 기록한다.
+            # 도중에 병이 다시 올라가도 이전에 관측한 최대 하강량은 유지한다.
             self.drop_m = max(self.drop_m, self.release.gap_m - gap)
             if supported:
                 self.first_support_s = sample.time_s
+
+            # R-02(금지 낙하)는 해제 순간의 간격과 실제 하강량을 각각 검사한다.
+            # 처음에 허용한 해제도 실제로 5 mm를 넘게 떨어지면 금지 낙하로 바꾼다.
             if self.drop_m > MAX_DROP_M:
                 self.kind = ReleaseKind.PROHIBITED
             if self.kind == ReleaseKind.PROHIBITED:
                 self.violations.add("R-02")
                 return
+
+            # R-03(목표 칸 안착)은 해제 후 제한시간 안에 첫 바닥 지지를 받아야 한다.
+            # 시간 초과로 안착에 실패해도 첫 지지까지는 매 스텝 낙하량을 계속 확인한다.
             if sample.time_s > self.release.time_s + self.support_timeout_s:
                 self.seat_failed = True
             if self.first_support_s is None:
                 return
 
+        # 안착 결과가 확정되면 병이 다시 칸 안에 들어와도 타이머를 재시작하지 않는다.
         if self.seat_failed or self.seated:
             return
+        # 해제 때 이미 바닥이 받치고 있었다면 첫 지지 시각은 해제 시각과 같다.
+        # 첫 지지부터 1초 동안 목표 칸 바닥이 병을 받치고 밑면 전체가 칸 안에 있어야 한다.
         if sample.floor_support != "TARGET" or not inside:
             self.seat_failed = True
         elif sample.time_s >= self.first_support_s + 1.0:
