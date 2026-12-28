@@ -1,4 +1,4 @@
-"""Check the v0 MJCF's occupancy and idle stability, with optional rendering."""
+"""v0 MJCF의 점유 상태와 대기 안정성을 검사하고 선택적으로 렌더링한다."""
 
 import logging
 from argparse import ArgumentParser
@@ -30,7 +30,16 @@ GOAL_NAMES = ("goal_approach", "goal_grasp", "goal_lift", "goal_above_cell",
 
 
 def yaw_matrix(angle: float) -> np.ndarray:
-    """Return the rotation matrix about world Z for an angle in radians."""
+    """월드 Z축을 기준으로 회전하는 3×3 행렬을 만든다.
+
+    Args:
+        angle: 회전각(rad). 예를 들어 `pi / 2`는 XY 평면의 +X 방향을 +Y로
+            돌리는 90도 회전이다.
+
+    Returns:
+        벡터에 왼쪽에서 곱할 회전 행렬. `yaw_matrix(pi / 2) @ [1, 0, 0]`은
+        수치 오차 범위에서 `[0, 1, 0]`이다.
+    """
     c, s = cos(angle), sin(angle)
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
@@ -38,7 +47,22 @@ def yaw_matrix(angle: float) -> np.ndarray:
 def bottle_bottom_waypoints(
     pickup: np.ndarray, placement: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """Return the approach, lift and above-cell points and the transfer angle."""
+    """병 바닥 기준의 접근·들기·칸 위 목표와 수평 회전량을 계산한다.
+
+    Args:
+        pickup: 병 바닥의 월드 위치(m), 최소 3개 원소.
+        placement: 목표 칸 중심의 월드 위치(m), 최소 3개 원소.
+
+    Returns:
+        `(approach, lifted, above_cell, turn)`을 반환한다. 앞의 세 값은
+        모양 `(3,)`의 월드 위치(m)이고 `turn`은 라디안이다. 접근점은 픽업점
+        위 45 mm, 들어 올린 점은 60 mm다. 예를 들어 두 점이 같은 XY 방향에
+        있으면 `turn`은 0이다.
+
+    함수 상세 설명:
+        XY 외적과 내적을 `atan2`에 넣어 -π부터 π 사이의 부호 있는 회전량을
+        구한다. `above_cell`은 들어 올린 위치를 그 회전만큼 돌린 점이다.
+    """
     cross = pickup[0] * placement[1] - pickup[1] * placement[0]
     turn = atan2(cross, np.dot(pickup[:2], placement[:2]))
     approach = pickup + [0, 0, 0.045]
@@ -48,7 +72,21 @@ def bottle_bottom_waypoints(
 
 
 def box_geom_xy_half_extent(model: mujoco.MjModel, data: mujoco.MjData, geom_id: int) -> np.ndarray:
-    """Project a box geom's half extents onto the world X and Y axes."""
+    """상자 형상이 월드 XY축 방향으로 차지하는 반길이를 구한다.
+
+    Args:
+        model: 형상 종류와 크기를 가진 MuJoCo 모델.
+        data: 형상의 현재 월드 회전 행렬이 계산된 시뮬레이션 데이터.
+        geom_id: 검사할 형상의 MuJoCo ID.
+
+    Returns:
+        월드 X·Y축 방향의 반길이 `[half_x, half_y]`(m). 예를 들어 축 정렬된
+        상자의 반길이가 `(0.2, 0.1, 0.05)` m이면 반환값은 `[0.2, 0.1]`이다.
+
+    함수 상세 설명:
+        회전 행렬의 각 월드 축 행에 로컬 반길이를 투영하고 절댓값을 합한다.
+        따라서 XY 회전이 있는 상자도 월드 축에 대한 점유 경계를 계산한다.
+    """
     rotation = data.geom_xmat[geom_id].reshape(3, 3)
     return np.abs(rotation[:2]) @ model.geom_size[geom_id]
 
@@ -56,7 +94,22 @@ def box_geom_xy_half_extent(model: mujoco.MjModel, data: mujoco.MjData, geom_id:
 def pickup_and_placement_xy_bounds(
     model: mujoco.MjModel, data: mujoco.MjData,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return min/max XY bounds for the v0 bottle center and empty-cell center."""
+    """지지대와 컨베이어 안에 들어가는 픽업점·빈 칸 중심의 XY 경계를 구한다.
+
+    Args:
+        model: v0 지지대, 벨트, 상자 형상을 포함한 MuJoCo 모델.
+        data: 형상과 셀 중심의 월드 좌표·회전이 계산된 시뮬레이션 데이터.
+
+    Returns:
+        `(pickup_bounds, cell_bounds)`를 반환한다. 각각 모양 `(2, 2)`이며
+        첫 행은 `[x_min, y_min]`, 둘째 행은 `[x_max, y_max]`(m)다. 픽업 범위는
+        병 반지름을 뺀 지지대 내부이고, 셀 범위는 상자 벽과 겹치지 않는 벨트
+        영역이다. 예를 들어 `pickup_bounds.mean(axis=0)`은 범위 중앙점이다.
+
+    Raises:
+        RuntimeError: 병이 픽업 지지대에 들어가지 않거나 상자 바닥이 벨트에
+            들어가지 않아 최소 경계가 최대 경계보다 커지는 경우.
+    """
     support = model.geom("support").id
     radius = model.geom("bottle_body").size[0]
     pickup_margin = box_geom_xy_half_extent(model, data, support) - radius
@@ -66,8 +119,8 @@ def pickup_and_placement_xy_bounds(
     belt_half = box_geom_xy_half_extent(model, data, belt)
     belt_xy = data.geom_xpos[belt, :2]
     cell_xy = data.site("target_cell_center").xpos[:2]
-    # Express the box footprint relative to the cell, so translating the box
-    # and translating the cell give the same displacement.
+    # 상자의 바닥 면적을 칸 기준 상대 좌표로 표현해 상자와 칸을 옮겨도
+    # 동일한 변위가 계산되도록 한다.
     walls = [i for i in range(model.ngeom) if model.geom(i).name.startswith("box_wall_")]
     wall_offsets = data.geom_xpos[walls, :2] - cell_xy
     wall_halves = np.stack([box_geom_xy_half_extent(model, data, geom_id) for geom_id in walls])
@@ -80,7 +133,23 @@ def pickup_and_placement_xy_bounds(
 
 
 def build_scene_with_goals(path: Path) -> tuple[mujoco.MjSpec, dict[str, np.ndarray]]:
-    """Add fixed visual sites at the gripper contact-center goals for v0."""
+    """경로 목표 마커와 목표 XY 범위를 추가한 장면 명세를 만든다.
+
+    Args:
+        path: 로드할 MuJoCo XML 장면 경로.
+
+    Returns:
+        `(spec, goal_bounds)` 쌍. `spec`에는 `GOAL_NAMES`의 목표 site와 해당하는
+        반투명 범위 표시가 추가된다. `goal_bounds[name]`은 고정 Z에서의 XY
+        최소·최대 경계(m), 모양 `(2, 2)`다. `goal_return`은 한 점이라 두 행이
+        같다.
+
+    함수 상세 설명:
+        대기 키프레임에서 병 목 중심과 병 바닥 웨이포인트를 구하고,
+        `HAND_OFFSET`과 목 오프셋을 더해 그리퍼 접촉 중심 목표로 변환한다.
+        예를 들어 `goal_grasp`는 픽업 영역의 XY 범위를 가지며 Z는 해당 site의
+        목표 높이로 고정된다. 추가 site는 이 검증용 spec에만 들어간다.
+    """
     spec = mujoco.MjSpec.from_file(str(path))
     model = spec.compile()
     data = mujoco.MjData(model)
@@ -108,16 +177,16 @@ def build_scene_with_goals(path: Path) -> tuple[mujoco.MjSpec, dict[str, np.ndar
         size = (0.006, 0, 0)
         rgba = (0.05, 0.72, 1, 1)
         if name == "goal_grasp":
-            # A wider disk remains visible outside the yellow neck marker.
+            # 더 넓은 원판이 노란색 목 부분 마커 바깥으로 보이게 한다.
             kind = mujoco.mjtGeom.mjGEOM_CYLINDER
             size = (0.023, 0.001, 0)
         elif name in {"goal_retreat", "goal_return"}:
-            # These goals share (or nearly share) the centers of the blue spheres.
+            # 이 목표들은 파란 구의 중심과 같거나 거의 같은 위치를 공유한다.
             kind = mujoco.mjtGeom.mjGEOM_CYLINDER
             size = (0.013, 0.001, 0)
             rgba = (0.72, 0.26, 1, 1)
         spec.worldbody.add_site(name=name, type=kind, pos=point, size=size, rgba=rgba)
-        # The retreat shares the above-cell plane. Return already has a point marker.
+        # 후퇴 목표는 칸 위 평면을 공유한다. 복귀 목표에는 점 마커가 이미 있다.
         if name not in {"goal_retreat", "goal_return"}:
             lower, upper = goal_bounds[name]
             x, y = (lower + upper) / 2
@@ -140,6 +209,10 @@ def require(condition, message: str) -> None:
 
     Raises:
         RuntimeError: 조건이 거짓인 경우.
+
+    Example:
+        `require(2 + 2 == 4, "sum mismatch")`는 정상 반환하고,
+        `require(False, "layout mismatch")`는 `RuntimeError("layout mismatch")`를 낸다.
     """
     if not condition:
         raise RuntimeError(message)
@@ -158,6 +231,11 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 
     Raises:
         RuntimeError: 높이, 다리와 상판의 연결, 플랫폼의 지지 또는 방향 조건이 어긋난 경우.
+
+    함수 상세 설명:
+        높이와 연결은 1e-7 m 허용오차로 비교한다. 플랫폼 변은 로봇 베이스
+        좌표계에서 검사하므로 90도 단위 회전은 통과한다. 픽업 구역과 벨트
+        중심 방향의 각도는 90도에서 0.001도 미만으로 벗어나야 통과한다.
     """
     floor_z = data.geom("ground").xpos[2]
     bench = model.geom("workbench_top").id
@@ -192,7 +270,21 @@ def check_floor_and_angle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 
 
 def robot_reach_bound(model: mujoco.MjModel, data: mujoco.MjData) -> float:
-    """링크와 형상의 거리 상한을 합산해 로봇의 보수적 도달 반경을 구한다."""
+    """링크 위치와 형상 경계로 로봇의 보수적 도달 반경을 계산한다.
+
+    Args:
+        model: 바디 계층, 형상 크기와 용접 바디 정보가 있는 MuJoCo 모델.
+        data: 각 형상의 월드 위치가 계산된 시뮬레이션 데이터.
+
+    Returns:
+        `g_base` 원점에서 로봇 형상의 바깥 경계까지의 보수적 최대 거리(m).
+        이 값은 팔 관절 각도에 독립적인 상한으로, 예를 들어 관찰자와의
+        이격을 확인할 때 로봇 전체가 도달할 수 있는 구의 반지름으로 사용한다.
+
+    함수 상세 설명:
+        베이스 아래 각 바디의 로컬 위치 길이를 누적하고, 각 형상에서 해당
+        용접 루트까지의 실제 거리와 `geom_rbound`를 더해 가장 큰 값을 택한다.
+    """
     # 링크와 형상까지의 거리 상한을 더하면 관절 각도와 무관한 도달 반경을 구할 수 있다.
     base = model.body("g_base").id
     offsets = {base: 0.0}
@@ -227,6 +319,11 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> 
 
     Raises:
         RuntimeError: 관찰자의 고정 상태, 충돌 설정, 치수 또는 이격 조건이 어긋난 경우.
+
+    함수 상세 설명:
+        관찰자 형상은 충돌 타입과 친화도를 모두 0으로 요구한다. 수평 외곽은
+        0.350 m 이내, 로봇 도달 구와의 남은 수평 간격은 0.150 m 이상이어야 한다.
+        예를 들어 `separation == 0.150` m는 경계값으로 통과한다.
     """
     observer = model.body("observer").id
     geoms = np.flatnonzero(model.geom_bodyid == observer)
@@ -254,6 +351,11 @@ def check_observer(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> 
         Returns:
             캡슐은 반경에 중심축 반길이의 수평 투영을 더한 값,
             그 외 형상은 전체를 감싸는 구의 반경(m).
+
+        함수 상세 설명:
+            입력 ID는 `model.geom`에서 얻은 형상 ID다. 캡슐의 로컬 z축이
+            수평면과 나란할수록 반길이 기여가 커지고, 수직이면 반길이는
+            수평 경계에 기여하지 않는다.
         """
         radius, half_length = model.geom_size[g, :2]
         if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE:
@@ -283,6 +385,11 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
 
     Raises:
         RuntimeError: 장면, 배치, 안정성 또는 접촉 기준을 위반하거나 시뮬레이션에 경고가 발생한 경우.
+
+    함수 상세 설명:
+        병 중심 이동은 처음 위치에서 1 mm 이하, 기울기는 1도 이하로 검사한다.
+        1초 동안 매 물리 스텝에서 금지 접촉을 검사하고, 마지막에는 네 병 각각이
+        지정된 바닥에 닿아 있어야 한다. 반환 데이터는 이후 스크린샷 저장에 쓰인다.
     """
     data = mujoco.MjData(model)
     mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
@@ -319,6 +426,11 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
         Raises:
             RuntimeError: 대상 병이 지지대 중심에서 벗어나거나 적재된 병이
                 박스의 지정된 세 칸 중앙에 하나씩 놓여 있지 않은 경우.
+
+        함수 상세 설명:
+            픽업 병의 XY 중심은 지지대 중심에서 `MAX_DRIFT`(1 mm) 이내여야 한다.
+            나머지 병은 박스 로컬 좌표로 바꿔 x/y 부호가 `EXPECTED_CELLS`와
+            일치하고 각 축 절댓값이 0.035 m에서 1 mm 이내인지 확인한다.
         """
         support = model.geom("support").id
         require(np.allclose(data.xpos[target, :2], data.geom_xpos[support, :2], atol=MAX_DRIFT, rtol=0),
@@ -339,6 +451,11 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
 
         Raises:
             RuntimeError: 지정된 병과 지지면의 조합 이외의 접촉이 있는 경우.
+
+        함수 상세 설명:
+            MuJoCo 접촉 중 `dist <= 0`인 쌍만 활성 접촉으로 취급한다.
+            예를 들어 거리 0은 맞닿은 상태로 포함되고, 허용 집합에 없는 쌍이면
+            현재 시뮬레이션 시각과 함께 실패한다.
         """
         active = {
             frozenset(model.geom(int(g)).name for g in contact.geom)
@@ -374,7 +491,22 @@ def check_scene(model: mujoco.MjModel) -> mujoco.MjData:
 
 
 def check_cameras(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> None:
-    """렌즈 앞면, 광축, 스탠드 바닥과 로봇의 3차원 이격을 확인한다."""
+    """세 카메라의 렌즈 장착, 시야각과 로봇·작업대 이격을 확인한다.
+
+    Args:
+        model: 카메라, 렌즈, 스탠드와 작업대 형상을 가진 MuJoCo 모델.
+        data: 카메라·형상의 월드 자세가 계산된 시뮬레이션 데이터.
+        reach: `robot_reach_bound`가 계산한 로봇 도달 반경 상한(m).
+
+    Raises:
+        RuntimeError: 카메라 수, 렌즈 전면과 광축, 장착 높이·각도·FOV,
+            스탠드 이격 또는 셀 바닥 색 조건을 위반한 경우.
+
+    함수 상세 설명:
+        픽업·패킹 카메라는 FOV 40~60도, 각각 20도·0도 기울기 조건을 검사한다.
+        손목 카메라는 그리퍼에 고정되고 로컬 기준 25도 기울어져야 한다.
+        스탠드와 로봇 도달 구 사이의 계산된 여유가 0보다 커야 통과한다.
+    """
     require(model.ncam == 3, "Rebuild the v0 robot include with prepare_v0_robot.py")
     for name in ("pickup", "packing", "wrist"):
         camera = data.camera(f"{name}_view")
@@ -418,7 +550,12 @@ def check_cameras(model: mujoco.MjModel, data: mujoco.MjData, reach: float) -> N
 
 
 def work_options() -> mujoco.MjvOption:
-    """작업 RGB에서는 측정·목표 site와 투입 구역 표시를 모두 숨긴다."""
+    """작업용 렌더링에서 site와 5번 geom 그룹을 숨기는 옵션을 만든다.
+
+    Returns:
+        새 MjvOption. 모든 site 그룹과 geom 그룹 5가 꺼져 있다. 렌더러에
+        전달하면 검증용 마커가 RGB 영상에 표시되지 않는다.
+    """
     options = mujoco.MjvOption()
     options.sitegroup[:] = 0
     options.geomgroup[5] = 0
@@ -426,7 +563,21 @@ def work_options() -> mujoco.MjvOption:
 
 
 def check_visibility(model: mujoco.MjModel) -> None:
-    """대기 시 작업면 표본의 투영과 첫 교차 형상을 독립 검사한다."""
+    """대기 상태에서 병뚜껑과 배치 바닥의 표본 가시성을 검사한다.
+
+    Args:
+        model: `standby` 키프레임과 pickup, wrist, packing 카메라가 있는 모델.
+
+    Raises:
+        RuntimeError: 표면 표본이 FHD 화면 밖에 있거나 중심 광선이 대상 표면에
+            처음 닿지 않는 경우.
+
+    함수 상세 설명:
+        픽업·손목 시야에서는 병뚜껑 표면의 중심과 원형 표본을 검사하고,
+        패킹 시야에서는 빈 칸 또는 병을 옮긴 각 칸 바닥의 표본을 검사한다.
+        화면 포함 여부는 16:9 화면의 시야각으로 계산하고, 가림 여부는 각 광선의
+        첫 교차 형상 ID로 판정한다. 표본 비율 출력은 검사 결과를 비교하기 위한 값이다.
+    """
     from itertools import product
 
     data = mujoco.MjData(model)
@@ -434,12 +585,35 @@ def check_visibility(model: mujoco.MjModel) -> None:
     hit = np.empty(1, dtype=np.int32)
 
     def reset() -> None:
-        """시뮬레이션을 대기 키프레임으로 되돌리고 파생 상태를 갱신한다."""
+        """공유 진단 데이터를 대기 키프레임으로 되돌린다.
+
+        함수 상세 설명:
+            병 위치를 바꿔 한 시야를 검사한 뒤 다음 시야를 검사하기 전에
+            위치와 파생 자세를 원래 대기 상태로 복원한다.
+        """
         mujoco.mj_resetDataKeyframe(model, data, model.key("standby").id)
         mujoco.mj_forward(model, data)
 
     def visible_sample_fraction(view: str, geom: str, offsets: np.ndarray) -> float:
-        """표면 표본이 화면 안에 투영되고 가려지지 않는 비율을 계산한다."""
+        """표면의 오프셋 표본 중 화면 안에서 직접 보이는 비율을 구한다.
+
+        Args:
+            view: MuJoCo 카메라 이름.
+            geom: 가시성을 검사할 표면 형상 이름.
+            offsets: 표면 중심 기준 월드 오프셋 배열(m), 모양 `(N, 3)`.
+
+        Returns:
+            보이는 표본 수를 전체 표본 수로 나눈 값(0~1). 예를 들어 100개 중
+            75개가 대상 형상에 처음 닿으면 `0.75`를 반환한다.
+
+        Raises:
+            RuntimeError: 표본 중 하나라도 FHD 화면 밖에 있거나 중앙 표본이
+                다른 형상에 가려진 경우.
+
+        함수 상세 설명:
+            각 표본을 카메라 좌표로 투영해 16:9 FHD 프레임 안인지 확인한 뒤,
+            카메라에서 해당 점으로 광선을 쏴 첫 교차 형상이 `geom`인지 센다.
+        """
         cam = data.camera(view)
         surface = data.geom(geom)
         center = surface.xpos.copy()
@@ -488,7 +662,22 @@ def check_visibility(model: mujoco.MjModel) -> None:
 
 
 def capture_views(directory: Path) -> None:
-    """기준 경로의 자세를 재사용해 RGB와 손목 설치 근접도를 저장한다."""
+    """기준 경로의 여러 자세에서 카메라 RGB 스크린샷을 저장한다.
+
+    Args:
+        directory: PNG 결과를 쓸 디렉터리. 없으면 부모 디렉터리와 함께 만든다.
+
+    Raises:
+        PathCheckError: 기준 pick-and-place 경로 표본이 도달·접촉 검사에 실패한 경우.
+        RuntimeError: 손목 카메라가 장착 기준에서 움직이거나 파지 시 카메라와
+            병 캡·목 사이 거리가 100~150 mm 범위를 벗어난 경우.
+
+    함수 상세 설명:
+        `check_pick_and_place_path` 콜백에서 각 구간의 마지막 관절 상태를 복사하고,
+        수집한 상태를 pickup·packing·wrist 시야로 렌더링한다. 예를 들어 대기
+        상태에서는 세 카메라 이미지와 손목 장착 근접 이미지를 저장한다.
+        저장 파일 이름은 `scene-v0-<camera>-<pose>.png` 형식이다.
+    """
     from check_v0_layout import check_pick_and_place_path
 
     directory.mkdir(parents=True, exist_ok=True)
@@ -498,7 +687,23 @@ def capture_views(directory: Path) -> None:
               "close": "grasp", "placement descent": "descent"}
 
     def collect(phase, model, data, _joint_ids):
-        """경로 표본의 자세와 손목 카메라 장착 조건을 기록하고 검사한다."""
+        """경로 검사 표본을 세고 지정 구간 자세와 카메라 상대 자세를 기록한다.
+
+        Args:
+            phase: 경로 검사 구간 이름.
+            model: 현재 경로의 MuJoCo 모델.
+            data: 통과한 표본 자세의 시뮬레이션 데이터.
+            _joint_ids: 경로 검사기가 전달하는 팔 관절 ID 목록(이 콜백에서는 사용하지 않음).
+
+        Raises:
+            RuntimeError: 손목 카메라의 월드 위치 또는 회전이 그리퍼 장착 변환과
+                일치하지 않는 경우.
+
+        함수 상세 설명:
+            `standby`, `pickup approach`, `close`, `placement descent` 각 구간의
+            마지막 표본 qpos를 저장한다. 모든 통과 표본에서 손목 카메라가
+            `gripper_base`에 고정된 관계를 유지하는지 검사한다.
+        """
         nonlocal checked
         checked += 1
         # 각 구간의 마지막 자세를 사용한다. 손가락은 개폐해도 카메라가 움직이지 않는다.
@@ -557,6 +762,11 @@ def save_screenshot(
         top_down: 기본 사선 시점 대신 수직 하향 직교 투영을 사용할지 여부.
         overview: MuJoCo 기본 카메라로 작업대와 관찰자를 포함한 전체 장면을 볼지 여부.
             True이면 top_down 설정은 적용되지 않는다.
+
+    함수 상세 설명:
+        기본 이미지는 1000×750 픽셀이다. `top_down=True`는 위에서 보는 직교 투영,
+        `overview=True`는 전체 장면 기본 카메라를 선택한다. 렌더 결과는 PNG로
+        인코딩해 `path`에 기록한다.
     """
     camera = mujoco.MjvCamera()
     mujoco.mjv_defaultFreeCamera(model, camera)
@@ -577,7 +787,20 @@ def save_screenshot(
 
 
 def save_png(path: Path, rgb: np.ndarray) -> None:
-    """RGB 배열을 PNG 청크 형식으로 인코딩해 지정한 경로에 저장한다."""
+    """uint8 RGB 배열을 PNG 파일로 인코딩해 저장한다.
+
+    Args:
+        path: 생성할 PNG 파일 경로.
+        rgb: 모양 `(height, width, 3)`인 RGB 픽셀 배열. 각 채널은 8비트 값이어야
+            하며, 예를 들어 빨강 픽셀은 `[255, 0, 0]`이다.
+
+    함수 상세 설명:
+        각 행 앞에 PNG의 필터 종류 0을 붙이고, IHDR·압축 IDAT·IEND 청크를
+        순서대로 기록한다. 이 함수는 RGB 값 자체를 BGR로 바꾸지 않는다.
+
+    Raises:
+        OSError: 경로에 파일을 쓸 수 없는 경우.
+    """
     height, width, _ = rgb.shape
 
     def chunk(tag: bytes, payload: bytes) -> bytes:
@@ -589,6 +812,10 @@ def save_png(path: Path, rgb: np.ndarray) -> None:
 
         Returns:
             PNG 파일에 바로 쓸 수 있는 청크 바이트열.
+
+        함수 상세 설명:
+            CRC는 유형 바이트와 payload를 이어 계산한다. 예를 들어 `IHDR`의
+            길이 필드는 payload 길이를 big-endian 4바이트 정수로 기록한다.
         """
         return pack(">I", len(payload)) + tag + payload + pack(">I", crc32(tag + payload))
 
@@ -610,6 +837,16 @@ def main() -> None:
     Raises:
         SystemExit: 명령행 옵션이 잘못되었거나 준비된 로봇 XML 파일이 없는 경우.
         RuntimeError: 장면 검사 기준을 위반한 경우.
+
+    함수 상세 설명:
+        기본 실행은 장면 구성·안정성·카메라·가시성 검사를 수행한다.
+        `--screenshot PATH`는 PNG를 저장하고, `--camera-views DIR`은 경로 자세별
+        RGB를 추가 저장한다. `--top-down`과 `--overview`는 스크린샷 시점을
+        선택하며 서로 함께 쓸 수 없다. `--viewer`는 검증용 작업 공간 구를 표시한다.
+
+    Example:
+        `python scripts/check_v0_scene.py --screenshot /tmp/scene.png --top-down`
+        은 기본 검사를 마친 상태의 상부 스크린샷을 저장한다.
     """
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--screenshot", type=Path, help="write a PNG of the settled scene")
@@ -648,7 +885,7 @@ def main() -> None:
     if args.viewer:
         from mujoco import viewer
 
-        # Sites are visual markers and do not participate in contacts.
+        # site는 시각화 마커이며 접촉 계산에는 참여하지 않는다.
         spec.body("g_base").add_site(
             name="workspace_sphere",
             type=mujoco.mjtGeom.mjGEOM_SPHERE,

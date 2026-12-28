@@ -30,7 +30,13 @@ def model():
 
 
 def test_frame_validity_and_bgr():
-    """“test frame validity and bgr” 조건에서 기대하는 동작을 확인한다."""
+    """RGB 채널 변환과 프레임의 회차·시간·관절 표본 검사를 확인한다.
+
+    빨강과 파랑 픽셀을 BGR로 바꾸면 두 채널만 뒤바뀌어야 한다. 촬영 시각이
+    1.0초인 프레임은 1.01초에 검사할 때 0.02초 허용 범위 안이라 통과하고,
+    회차가 다르거나 0.03초 지난 경우, 현재 시각보다 미래인 경우에는 거부한다.
+    손목 영상에서 관절 표본이 없거나 표본 시각이 영상과 다를 때도 거부한다.
+    """
     rgb = np.array([[[255, 0, 0], [0, 0, 255]]], dtype=np.uint8)
     sample = JointSample(1.0, np.zeros(12), np.zeros(12))
     frame = Frame(rgb, "wrist_view", 7, 1.0, sample)
@@ -44,7 +50,12 @@ def test_frame_validity_and_bgr():
 
 
 def test_capture_snapshot(model, caplog):
-    """“test capture snapshot” 조건에서 기대하는 동작을 확인한다."""
+    """촬영 순간의 영상·관절 상태를 함께 저장하고 카메라별 첫 로그를 확인한다.
+
+    촬영 뒤 원본 data의 자세와 속도를 초기화해도 Frame에는 촬영 당시
+    POSES[0]과 0.7 rad/s가 남아 있어야 한다. 같은 카메라를 두 번 찍어도
+    첫 촬영 로그는 한 번만 남고, 세 카메라의 프레임은 모두 회차 4에서 유효해야 한다.
+    """
     caplog.set_level("INFO", logger="src.rgb_camera")
     data = mj.MjData(model)
     data.time = 0.25
@@ -68,7 +79,12 @@ def test_capture_snapshot(model, caplog):
 
 
 def render_points(renderer, data, name, depth):
-    """시험 전용 장면에 빨간 사각형 5개를 그려 실제 픽셀 중심을 읽는다."""
+    """카메라 앞의 알려진 점 5개를 렌더링해 실제 픽셀 중심을 읽는다.
+
+    점은 화면 중앙과 네 모서리 방향에 배치한다. 빨간색 연결 요소의 중심을
+    영상 위쪽 행부터 왼쪽에서 오른쪽 순서로 정렬해, 투영 계산 결과와 같은
+    순서로 3차원 점과 픽셀을 반환한다.
+    """
     renderer.update_scene(data, camera=name)
     scene = renderer.scene
     scene.ngeom = 0
@@ -106,7 +122,13 @@ def render_points(renderer, data, name, depth):
 @pytest.mark.parametrize("name", ["pickup_view", "packing_view", "wrist_view"])
 @pytest.mark.parametrize("width,height", [(1280, 720), (1920, 1080)])
 def test_rendered_projection(model, name, width, height):
-    """“test rendered projection” 조건에서 기대하는 동작을 확인한다."""
+    """세 카메라와 두 해상도에서 투영·역투영이 실제 렌더링과 맞는지 확인한다.
+
+    손목 카메라는 세 팔 자세를, 고정 카메라는 첫 자세를 사용한다. 렌더링된
+    점의 픽셀과 project 결과 차이는 1 px 미만이어야 하며, 같은 픽셀을 점의
+    높이 평면으로 역투영한 거리도 1 mm 미만이어야 한다. 다른 회차의 프레임과
+    카메라 높이와 같은 평면으로의 역투영은 ValueError를 내야 한다.
+    """
     data = mj.MjData(model)
     calibration = Calibration(model)
     errors = []
@@ -139,13 +161,20 @@ def test_rendered_projection(model, name, width, height):
 
 
 def test_frame_rejects_missing_or_malformed_rgb():
-    """영상이 없거나 형식이 잘못되면 프레임을 거부한다."""
+    """RGB 배열이 없거나 3채널 영상 형태가 아니면 프레임을 거부한다.
+
+    None, 채널 축이 없는 2차원 배열, 픽셀이 하나도 없는 배열을 각각 검사한다.
+    """
     for rgb in (None, np.zeros((1, 1)), np.empty((0, 0, 3), np.uint8)):
         assert not Frame(rgb, "pickup_view", 1, 0).is_valid_for(1, 0, 0.01)
 
 
 def test_work_images_hide_markers(model):
-    """“test work images hide markers” 조건에서 기대하는 동작을 확인한다."""
+    """작업용 촬영 영상에서 검증 표시가 빠졌는지 픽셀 단위로 비교한다.
+
+    카메라가 숨기도록 설정한 site와 geom 그룹 5를 같은 옵션으로 기준 렌더링하고,
+    세 카메라에서 Camera.capture가 만든 RGB 배열 전체가 기준 영상과 같아야 한다.
+    """
     data = mj.MjData(model)
     data.qpos[:6] = POSES[0]
     mj.mj_forward(model, data)
@@ -162,7 +191,11 @@ def test_work_images_hide_markers(model):
 
 
 def test_open_gripper_clearance(model):
-    """“test open gripper clearance” 조건에서 기대하는 동작을 확인한다."""
+    """열린 그리퍼 손가락과 병 목·뚜껑 사이 여유가 각각 6 mm를 넘는지 확인한다.
+
+    POSES[0]에서 세 손가락 쌍의 간격을 구하고, 병 부품 반지름을 양쪽에서
+    뺀 뒤 한쪽 여유로 환산한다. 계산된 여유가 각 부품에서 6 mm보다 커야 한다.
+    """
     data = mj.MjData(model)
     data.qpos[:6] = POSES[0]
     data.qpos[6:12] = [0.15, -0.15] * 3
@@ -176,7 +209,11 @@ def test_open_gripper_clearance(model):
 
 
 def test_cell_clearance(model):
-    """“test cell clearance” 조건에서 기대하는 동작을 확인한다."""
+    """두 배치 칸의 이웃 벽 사이 병 몸통 여유가 7.5 mm인지 확인한다.
+
+    x와 y 방향 벽을 각각 검사한다. 이웃한 두 벽의 중심 간 거리에서 벽 두께를
+    빼 반 칸 폭을 구하고, 병 몸통 반지름을 뺀 한쪽 간격이 7.5 mm여야 한다.
+    """
     radius = model.geom("bottle_body").size[0]
     for axis, suffix in enumerate(("", "_left")):
         walls = [model.geom(f"box_wall_{'xy'[axis]}{i}{suffix}") for i in range(3)]

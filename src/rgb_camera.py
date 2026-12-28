@@ -268,7 +268,7 @@ class Camera:
         self.renderer.close()
 
     def capture(self, camera_id: str) -> Frame:
-        """현재 상태를 복사해 검증용 표시를 숨긴 RGB 영상 한 장을 촬영한다.
+        """현재 장면을 복사해 화면에 덧붙인 표시를 뺀 RGB 영상 한 장을 촬영한다.
 
         Args:
             camera_id: 투입부 'pickup_view', 배치부 'packing_view',
@@ -284,6 +284,11 @@ class Camera:
         함수 상세 설명:
             물리 스텝 사이에 frame = camera.capture("wrist_view")처럼
             동기 호출한다. 촬영 중에는 같은 data로 다음 스텝을 진행하지 않는다.
+
+            화면에는 위치나 방향을 확인하려고 덧그린 표시가 보일 수 있다.
+            이 함수는 그런 표시를 영상에 넣지 않는다. 예를 들어 색으로 물체를
+            찾을 때 화면에 그려 둔 표시가 물체 색처럼 섞여 오인되는 일을 막는다.
+            장면 속 물체 자체나 시뮬레이션의 충돌 판정은 바뀌지 않는다.
 
             mj_step 직후에는 적분된 관절각과 렌더링에 쓰이는 바디 자세가
             서로 다른 시점에 해당할 수 있다. 시각, 일반화 좌표(qpos), 일반화

@@ -21,7 +21,11 @@ STANDBY = [1.50378043, -0.40376298, 1.85230090, 1.57115064, -1.63831924, -3.0199
 
 @pytest.fixture(scope="module")
 def scene():
-    """테스트에서 재사용할 MuJoCo 모델과 초기 상태를 준비한다."""
+    """v0 모델을 불러와 1.25초의 대기 자세와 보정 객체를 준비한다.
+
+    로봇 모델 파일이 아직 생성되지 않았으면 이 모듈의 렌더링 시험을 건너뛴다.
+    병은 투입 목표 위치에 두고 그리퍼는 열린 상태로 설정한다.
+    """
     if not (ROOT / "scenes/_mycobot/robot.xml").exists():
         pytest.skip("scripts/prepare_v0_robot.py로 v0 모델 생성 필요")
     model = mj.MjModel.from_xml_path(str(ROOT / "scenes/v0.xml"))
@@ -84,7 +88,12 @@ def test_pick_and_place_error_stays_within_2mm_across_layouts(scene, height):
     "estimate,name", [(estimate_pick, "pickup"), (estimate_place, "packing")]
 )
 def test_replay_and_rejection(scene, estimate, name):
-    """“test replay and rejection” 조건에서 기대하는 동작을 확인한다."""
+    """저장 영상의 추정 결과가 장면 상태와 무관하게 재현되고 잘못된 입력을 거부하는지 확인한다.
+
+    같은 프레임으로 추정한 뒤 시험 장면의 물체 위치만 바꾸어도 결과는 같아야
+    한다. 회차·시각·카메라가 맞지 않거나 영상에서 목표 영역이 가려졌을 때는
+    유효하지 않은 목표를 반환하고 위치를 비워야 한다.
+    """
     model, data, calibration = scene
     rgb = cv2.imread(str(ROOT / f"docs/scene-v0-{name}-view.png"))[:, :, ::-1].copy()
     joints = JointSample(1.25, data.qpos[:12].copy(), data.qvel[:12].copy())
@@ -117,7 +126,10 @@ def test_replay_and_rejection(scene, estimate, name):
 
 @pytest.mark.parametrize("estimate", [estimate_pick, estimate_place])
 def test_missing_frame_yields_invalid_target(estimate):
-    """프레임이 없으면 파지·배치 목표 모두 무효다."""
+    """프레임이 None이면 파지와 배치 추정 모두 무효 목표를 반환한다.
+
+    보정 객체도 None으로 두어 입력 프레임 부재만으로 안전하게 거부되는지 본다.
+    """
     assert not estimate(None, None, **CLOCK).valid
 
 
@@ -125,7 +137,11 @@ def test_missing_frame_yields_invalid_target(estimate):
     "case", ["two_pick", "four_caps", "divider", "gray_cover", "low_resolution"]
 )
 def test_ambiguous_scene(scene, case):
-    """저장한 1920×1080 작업 영상에 방해물을 추가해 기본 좌표로 진행하지 않는지 확인한다."""
+    """중복 후보·가림·저해상도 영상에서 임의의 기본 목표를 만들지 않는지 확인한다.
+
+    각 case는 후보가 둘인 장면, 뚜껑 후보가 넷인 장면, 구획선 가림, 회색 가림,
+    320×180 축소 영상 중 하나다. 어느 경우든 유효 플래그는 거짓이고 위치는 None이어야 한다.
+    """
     _, _, calibration = scene
     name = "pickup" if case in ("two_pick", "low_resolution") else "packing"
     estimate = estimate_pick if name == "pickup" else estimate_place
@@ -145,7 +161,12 @@ def test_ambiguous_scene(scene, case):
 
 
 def test_detection_diagnostics(scene, caplog):
-    """성공한 좌표와 영상이 거부된 이유를 구분하고 RGB 배열은 출력하지 않는다."""
+    """성공 로그에는 좌표 정보를, 거부 로그에는 이유를 남기고 영상 배열은 남기지 않는다.
+
+    정상 투입 영상에서는 초점거리·목표 좌표·오차 로그를 확인한다. 누락 프레임,
+    카메라·회차 불일치, 오래된 프레임, 뚜껑 수 불일치는 각각 예상 사유로 기록되어야 하며,
+    로그에 큰 RGB 배열의 표현이 포함되지 않아야 한다.
+    """
     _, _, calibration = scene
     rgb = cv2.imread(str(ROOT / "docs/scene-v0-pickup-view.png"))[:, :, ::-1].copy()
     frame = Frame(rgb, "pickup_view", 7, 1.25)
