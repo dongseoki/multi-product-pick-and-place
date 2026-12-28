@@ -12,7 +12,7 @@ class EpisodeManager:
 
     def run(self, episode_id=1):
         """현재는 회차 시작과 종료만 기록한다. 환경 초기화와 작업 실행은 미구현 상태다."""
-        logger.info("episode=%s start", episode_id)
+        logger.info('episode=%s start', episode_id)
 
         # TODO 애피소드 매니저 로직 구현.
         # for episode in range(100):
@@ -33,4 +33,4 @@ class EpisodeManager:
         #     # 5. 회차 결과 기록
         #     self.record_result(episode, result)
 
-        logger.info("episode=%s end", episode_id)
+        logger.info('episode=%s end', episode_id)

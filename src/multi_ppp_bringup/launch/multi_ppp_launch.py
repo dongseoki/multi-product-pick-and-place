@@ -1,8 +1,13 @@
 from launch import LaunchDescription
-from launch.actions import LogInfo
+from launch.actions import ExecuteProcess
+from launch_ros.substitutions import ExecutableInPackage
+
 
 def generate_launch_description():
-    """bringup 시작 메시지를 출력하는 ROS 2 launch 설명을 생성한다."""
+    """설치된 회차 실행 파일을 별도 프로세스로 시작한다."""
+    runner = ExecutableInPackage(
+        package='multi_ppp_application', executable='episode_runner',
+    )
     return LaunchDescription([
-        LogInfo(msg="Launching multi PPP bringup started..."),
+        ExecuteProcess(cmd=[runner], output='screen'),
     ])
