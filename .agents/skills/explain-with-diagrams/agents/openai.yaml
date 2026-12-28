@@ -1,0 +1,4 @@
+interface:
+  display_name: "그림으로 이해하기"
+  short_description: "프로젝트 코드와 설계 원리를 그림과 예시로 쉽게 설명하는 한국어 학습 문서 작성"
+  default_prompt: "$explain-with-diagrams 선택한 코드나 개념을 고등학생도 이해할 수 있게 그림과 구체적인 예시로 설명하는 문서를 만들어 줘."
