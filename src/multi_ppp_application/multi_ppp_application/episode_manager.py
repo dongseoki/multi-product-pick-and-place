@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 import logging
 from math import isfinite
-from typing import Literal
 
+from .behavior_state import BehaviorState
 from .trial_result import TrialResult
 
 logger = logging.getLogger(__name__)
@@ -97,10 +97,10 @@ class EpisodeManager:
         return self.episode_id
 
     def finish_episode(
-        self, episode_id: int, final_state: str, observation: EpisodeObservation,
+        self, episode_id: int, final_state: BehaviorState, observation: EpisodeObservation,
     ) -> bool:
         """현재 회차의 S10 관측으로 결과와 진단을 한 번만 확정한다."""
-        if not self.active or episode_id != self.episode_id or final_state != 'S10':
+        if not self.active or episode_id != self.episode_id or final_state is not BehaviorState.FINALIZE:
             return False
         start = observation.t_start_s
         standby = observation.t_standby_s
@@ -130,7 +130,7 @@ class EpisodeManager:
         logger.info('episode=%s end', episode_id)
         return True
 
-    def decide_next_state(self) -> Literal['S0', 'S13']:
+    def decide_next_state(self) -> BehaviorState:
         """S12에서 현재 회차까지의 기록을 확인하고 다음 상태를 결정한다."""
         if self.active or self.stopped or self.episode_id == 0:
             raise RuntimeError('Episode is not finalized or batch is stopped')
@@ -140,7 +140,11 @@ class EpisodeManager:
         if self.records.keys() != expected_ids:
             raise RuntimeError('Inconsistent episode records')
 
-        return 'S13' if self.episode_id == self.episode_count else 'S0'
+        return (
+            BehaviorState.JUDGE_BATCH
+            if self.episode_id == self.episode_count
+            else BehaviorState.STANDBY
+        )
 
     def stop(self) -> None:
         """실패나 결과 미확정 시 재시도와 다음 회차 진입을 막는다."""

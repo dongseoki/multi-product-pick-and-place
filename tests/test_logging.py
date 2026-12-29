@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from src.multi_ppp_application.multi_ppp_application.behavior_state import BehaviorState
 from src.multi_ppp_application.multi_ppp_application.episode_manager import (
     TEMPORARY_OBSERVATION,
     EpisodeManager,
@@ -19,7 +20,7 @@ def test_episode_boundaries(episode_log):
     """한 회차의 시작과 종료에 동일한 ID를 기록한다."""
     manager = EpisodeManager()
     episode_id = manager.start_episode()
-    manager.finish_episode(episode_id, "S10", TEMPORARY_OBSERVATION)
+    manager.finish_episode(episode_id, BehaviorState.FINALIZE, TEMPORARY_OBSERVATION)
     assert episode_log.messages == ["episode=1 start", "episode=1 end"]
 
 
@@ -46,13 +47,16 @@ def test_default_episode_output():
     result = subprocess.run(
         [sys.executable, "-c", """
 from scripts.logging_config import setup_logging
+from src.multi_ppp_application.multi_ppp_application.behavior_state import BehaviorState
 from src.multi_ppp_application.multi_ppp_application.episode_manager import (
     TEMPORARY_OBSERVATION, EpisodeManager,
 )
 setup_logging()
 setup_logging()
 manager = EpisodeManager()
-manager.finish_episode(manager.start_episode(), "S10", TEMPORARY_OBSERVATION)
+manager.finish_episode(
+    manager.start_episode(), BehaviorState.FINALIZE, TEMPORARY_OBSERVATION,
+)
 """],
         cwd=ROOT, capture_output=True, text=True, check=True, env=env,
     )

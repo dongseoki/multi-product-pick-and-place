@@ -63,6 +63,7 @@ flowchart LR
 
 - `episode_runner`가 `/episode_manager` 노드를 시작한다. Python 객체 `EpisodeManager`가 회차 번호, 중복 처리 방지, 다음 회차 시작 여부를 결정한다. 노드는 동시에 한 Goal만 요청하고 결과를 기다리는 동안 피드백과 제한시간을 처리한다.
 - `task_runner`가 `/task_manager` 노드를 시작한다. Python 객체 `TaskManager`가 한 작업의 S0~S10 전이를 결정한다. 단일 스레드 실행기에서 타이머마다 `step()`을 한 번 호출하며 작업 중 추가 Goal은 거절한다. 타이머 대기 중에도 취소 요청을 처리한다.
+- 회차와 작업 관리자는 `BehaviorState` enum을 내부 상태 값으로 공유한다. 각 관리자는 담당 전이만 처리하며, ExecuteTask의 상태 문자열은 ROS 경계에서 enum 값으로 변환한다.
 - [ExecuteTask](../src/multi_ppp_interfaces/action/ExecuteTask.action)의 기본 이름은 `/execute_task`다. Goal은 회차 ID만 포함한다. Feedback은 이전·현재 상태, Result는 최종 상태와 메시지를 전달한다. 작업 성공·실패·취소는 Action 종료 상태로 구분한다. S10 도달은 임시 작업 완료이며 최종 안착 판정은 독립 검증기에 맡긴다.
 - 회차 노드가 Goal별 피드백을 받아 전이 로그를 한 번만 기록한다. 정상 결과를 받은 뒤 다음 회차를 시작한다. 작업 제한시간 초과 시 취소를 요청하고 최종 취소 상태를 확인한다. 거절·실패·응답 유실 시 배치를 중단하고 자동 재시도하지 않는다. 물리 정지 확인은 추후 별도로 구현한다.
 

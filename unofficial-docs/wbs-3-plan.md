@@ -12,6 +12,8 @@
 
 예정 배치는 순차 ID로 구분한다. S13 본시험 판정은 WBS 4, 실제 좌표 적용은 WBS 5, 정지 확인과 중단 기록 저장 후 S11 → S12 전이는 WBS 15에서 구현한다.
 
+S0~S13 상태는 공통 `BehaviorState` enum으로 관리한다. `TaskManager`와 `EpisodeManager`는 같은 상태 타입을 사용하고, ExecuteTask와 전이 로그에는 enum의 문자열 값을 유지한다.
+
 ## 시험 결과
 
 [회차 관리자 시험](../tests/test_episode_manager.py) 17건이 통과했다. 한 회차만 예정된 경우, 안착 실패, 반복 조회, 기록 불일치, 중단 상태를 확인했다. 별도로 ROS 2 노드에서 저장된 1회차 기록을 삭제한 뒤 S12 판단을 요청하자 다음 Goal 없이 종료 코드 1로 중단했다.

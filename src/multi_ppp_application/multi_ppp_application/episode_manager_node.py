@@ -9,6 +9,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.task import Future
 
+from .behavior_state import BehaviorState
 from .episode_manager import EpisodeManager, TEMPORARY_OBSERVATION
 
 logger = logging.getLogger(__name__)
@@ -76,12 +77,20 @@ class EpisodeManagerNode(Node):
             return
         if response.status != GoalStatus.STATUS_SUCCEEDED:
             self._fail(f'task failed: {response.result.message}')
-        elif not self.manager.finish_episode(
-            episode, response.result.final_state, TEMPORARY_OBSERVATION,
-        ):
-            self._fail('unexpected task result')
         else:
-            logger.info('episode=%s from=S10 to=S12', episode)
+            try:
+                final_state = BehaviorState(response.result.final_state)
+            except ValueError:
+                self._fail('unexpected task result')
+                return
+            if not self.manager.finish_episode(episode, final_state, TEMPORARY_OBSERVATION):
+                self._fail('unexpected task result')
+                return
+
+            logger.info(
+                'episode=%s from=%s to=%s',
+                episode, BehaviorState.FINALIZE.value, BehaviorState.NEXT_EPISODE.value,
+            )
             self._advance_after_episode()
 
     def _advance_after_episode(self):
@@ -92,8 +101,11 @@ class EpisodeManagerNode(Node):
             self._fail(str(error))
             return
 
-        logger.info('episode=%s from=S12 to=%s', self.manager.episode_id, next_state)
-        if next_state == 'S0':
+        logger.info(
+            'episode=%s from=%s to=%s',
+            self.manager.episode_id, BehaviorState.NEXT_EPISODE.value, next_state.value,
+        )
+        if next_state is BehaviorState.STANDBY:
             self._send_task_goal()
         else:
             # TODO: WBS 4에서 S13 본시험 판정과 기록을 수행한다.
