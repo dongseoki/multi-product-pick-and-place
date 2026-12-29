@@ -55,15 +55,21 @@ class EpisodeManagerNode(Node):
         self.manager.start_episode()
         self.goal = None
         if self.environment is None:
-            # Standalone Action contract tests have no simulator.
+            # 시뮬레이터가 없는 Action 단독 시험은 1~3단계를 건너뛰고 4단계로 간다.
             self._send_task_goal()
             return
+        # 1. 환경 초기화: 이전 회차의 관측을 비우고 타이머에서 _prepare()를 호출한다.
         self.environment.observation = None
         self.preparing = True
         self.deadline = monotonic() + self.timeout
 
     async def _prepare(self):
         try:
+            # SimulationEnvironment.prepare()가 물리 진행을 멈추고 ResetWorld로 대기 자세를 복원한다.
+            # 2. 물체 배치: 같은 리셋에서 런처의 prepare_scene()이 만든 회차별 키프레임으로
+            #    투입 병과 박스, 기존 병 3개를 예정 위치에 놓는다.
+            # 3. 환경 준비 확인: CheckStandby로 배치·대기 자세·그리퍼 열림과 첫 스텝 명령을
+            #    검증한다. 제어기 활성화 대기 중에는 요청을 보류하고 초기화 오류는 S11로 보낸다.
             if await self.environment.prepare(self.manager.episode_id):
                 self.preparing = False
                 self._send_task_goal()
@@ -76,6 +82,7 @@ class EpisodeManagerNode(Node):
     def _send_task_goal(self):
         episode = self.manager.episode_id
         self.deadline = monotonic() + self.timeout
+        # 4. Pick & Place 실행 요청: Task Manager에 회차 ID만 담은 ExecuteTask Goal을 보낸다.
         request = ExecuteTask.Goal(episode_id=episode)
         pending = self.client.send_goal_async(
             request, feedback_callback=lambda msg: self._on_feedback(episode, msg.feedback),
