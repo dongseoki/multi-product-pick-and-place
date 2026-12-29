@@ -9,7 +9,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.task import Future
 
-from .episode_manager import EpisodeManager
+from .episode_manager import EpisodeManager, TEMPORARY_OBSERVATION
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,9 @@ class EpisodeManagerNode(Node):
             return
         if response.status != GoalStatus.STATUS_SUCCEEDED:
             self._fail(f'task failed: {response.result.message}')
-        elif not self.manager.finish_episode(episode, response.result.final_state):
+        elif not self.manager.finish_episode(
+            episode, response.result.final_state, TEMPORARY_OBSERVATION,
+        ):
             self._fail('unexpected task result')
         elif self.manager.has_next_episode():
             self._send_task_goal()

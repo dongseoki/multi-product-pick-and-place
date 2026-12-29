@@ -1,6 +1,58 @@
 import logging
+from dataclasses import dataclass
+from math import isfinite
+
+from .trial_result import TrialResult
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, kw_only=True)
+class EpisodeObservation:
+    """시험 측이 관측을 마치고 전달하는 누적 결과와 시뮬레이션 시각(초)."""
+
+    t_start_s: float | None
+    t_standby_s: float | None
+    print_contact: bool
+    dropped: bool
+    seated: bool
+    neighboring_bottle_contact: bool
+    box_wall_contact: bool
+    first_failure_time_s: float | None = None
+    first_failure_reason: str | None = None
+    first_failure_pair: tuple[str, str] | None = None
+
+
+# WBS 14에서 실제 관측 종료 후 수집한 값으로 교체한다.
+TEMPORARY_OBSERVATION = EpisodeObservation(
+    t_start_s=2.0,
+    t_standby_s=6.5,
+    print_contact=False,
+    dropped=False,
+    seated=True,
+    neighboring_bottle_contact=False,
+    box_wall_contact=False,
+)
+
+
+@dataclass(frozen=True)
+class EpisodeDiagnostic:
+    """판정 입력과 분리해 보관하는 회차 종료 정보와 최초 실패 근거."""
+
+    trial_id: str
+    end_reason: str
+    box_wall_contact: bool
+    first_failure_time_s: float | None
+    first_failure_reason: str | None
+    first_failure_pair: tuple[str, str] | None
+
+
+@dataclass(frozen=True)
+class EpisodeRecord:
+    """같은 회차의 판정 결과와 진단을 함께 저장한다."""
+
+    trial_result: TrialResult
+    diagnostic_log: EpisodeDiagnostic
 
 
 class EpisodeManager:
@@ -14,6 +66,7 @@ class EpisodeManager:
         self.episode_id = 0
         self.active = False
         self.stopped = False
+        self.records: dict[int, EpisodeRecord] = {}
 
     def has_next_episode(self) -> bool:
         """진행 중이거나 중단된 배치에서는 다음 회차를 시작할 수 없다."""
@@ -41,13 +94,36 @@ class EpisodeManager:
         # 4. Pick & Place 실행 요청은 노드가 이 ID로 전송한다.
         return self.episode_id
 
-    def finish_episode(self, episode_id: int, final_state: str) -> bool:
-        """현재 회차의 정상 결과만 한 번 처리한다."""
+    def finish_episode(
+        self, episode_id: int, final_state: str, observation: EpisodeObservation,
+    ) -> bool:
+        """현재 회차의 S10 관측으로 결과와 진단을 한 번만 확정한다."""
         if not self.active or episode_id != self.episode_id or final_state != 'S10':
             return False
-        # 5. 회차 결과 기록 (TODO: WBS 2)
-        # 관측 종료 후 회차 결과와 진단을 한 번만 저장한다.
-        # self.record_result(episode_id, result)
+        start = observation.t_start_s
+        standby = observation.t_standby_s
+        if start is None or standby is None:
+            return False
+        if not isfinite(start) or not isfinite(standby) or standby < start:
+            return False
+
+        # S10 도달과 안착 성공은 독립적이다. 실패한 안착도 관측한 값대로 남긴다.
+        result = TrialResult(
+            print_contact=observation.print_contact,
+            dropped=observation.dropped,
+            seated=observation.seated,
+            neighboring_bottle_contact=observation.neighboring_bottle_contact,
+            elapsed_s=standby - start,
+        )
+        diagnostic = EpisodeDiagnostic(
+            trial_id=str(episode_id),
+            end_reason='COMPLETED',
+            box_wall_contact=observation.box_wall_contact,
+            first_failure_time_s=observation.first_failure_time_s,
+            first_failure_reason=observation.first_failure_reason,
+            first_failure_pair=observation.first_failure_pair,
+        )
+        self.records[episode_id] = EpisodeRecord(result, diagnostic)
         self.active = False
         logger.info('episode=%s end', episode_id)
         return True
