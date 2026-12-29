@@ -106,6 +106,27 @@ $explain-with-diagrams 10회 중 9회 안착해도 불합격하는 경우를 합
 $explain-with-diagrams @unofficial-docs/on_plane.md 카메라가 기울어진 경우를 보여 주는 그림을 추가해 줘.
 ```
 
+### 실행 흐름 시각화
+
+이 저장소에서 Codex를 열고 `$visualize-runtime` 뒤에 **따라갈 실행 경로와 원하는 작업**을 적는다. [실행 흐름 시각화 스킬](.agents/skills/visualize-runtime/SKILL.md)은 기본적으로 `multi_ppp_launch.py`에서 출발해 [소프트웨어 구조](docs/software.md)와 [동작 설계](docs/behavior.md)를 현재 코드의 노드·함수·전이 조건과 대조한다. 인터랙티브 다이어그램 제작에는 Codex 환경의 `archify` 스킬을 사용한다.
+
+아래 예시 중 한 줄을 골라 요청한다.
+
+```text
+$visualize-runtime 현재 코드 기준으로 개발자 온보딩 가이드 전체를 만들어 줘.
+$visualize-runtime Launch부터 회차 종료까지 분석하고 구성안만 보여 줘. 검토 후 제작할게.
+$visualize-runtime @src/multi_ppp_application/multi_ppp_application/task_manager_node.py 작업 취소 요청부터 결과 확정까지 시퀀스로 그려 줘.
+$visualize-runtime @docs/behavior.md S10~S13 변경을 반영해서 관련 그림과 설계-구현 대응표를 갱신해 줘.
+```
+
+전체 가이드는 [unofficial-docs/visualizations/](unofficial-docs/visualizations/)에 저장한다. [index.html](unofficial-docs/visualizations/index.html)을 내려받은 저장소에서 브라우저로 열면 된다. WSL에서는 저장소 루트에서 아래 명령으로 Windows 탐색기를 열고 `index.html`을 더블클릭한다.
+
+```bash
+explorer.exe unofficial-docs/visualizations
+```
+
+그림을 공유할 때는 상대 링크가 유지되도록 폴더 전체를 복사한다. 동명의 JSON은 그림 원본이고, `traceability.md`에는 동작별 구현 위치와 설계 차이, 폴더 안의 `README.md`에는 갱신 방법을 기록한다.
+
 ### 코드 주석 작성
 
 이 저장소에서 `$explain-code-comments` 뒤에 **Python 파일과 함수·클래스 이름** 또는 주석을 다듬을 범위를 적는다. [코드 주석 작성 스킬](.agents/skills/explain-code-comments/SKILL.md)은 `src/rgb_camera.py`처럼 입력과 반환값의 단위·조건, 동작 이유, 실제 값이 들어간 호출 예시를 확인해 한국어 docstring과 주석을 작성한다.

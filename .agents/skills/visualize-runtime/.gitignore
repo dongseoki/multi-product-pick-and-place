@@ -1,0 +1,2 @@
+# Include this skill's helper despite the repository-wide [Ss]cripts rule.
+!/scripts/

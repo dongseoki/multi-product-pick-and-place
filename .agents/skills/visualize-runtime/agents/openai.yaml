@@ -1,0 +1,4 @@
+interface:
+  display_name: "실행 흐름 시각화"
+  short_description: "ROS 2 설계와 실제 호출 경로를 연결하는 개발자용 인터랙티브 가이드 제작"
+  default_prompt: "$visualize-runtime 현재 코드 기준으로 Launch부터 회차 판정까지 개발자 온보딩 가이드를 만들어 줘."
