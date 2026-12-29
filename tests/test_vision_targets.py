@@ -50,6 +50,7 @@ def assert_target_and_get_error_mm(target, expected):
 @pytest.mark.parametrize("height", [720, 1080])
 def test_pick_and_place_error_stays_within_2mm_across_layouts(scene, height):
     """여러 배치와 해상도에서 파지·배치 목표의 오차가 2 mm 이내다."""
+    # Given: v0 장면, 포장 상자 기하 기준 위치, 3×3 위치 오프셋 격자 준비
     model, data, calibration = scene
     box = model.body("packing_box")
     ids = [
@@ -58,15 +59,16 @@ def test_pick_and_place_error_stays_within_2mm_across_layouts(scene, height):
         if model.geom_bodyid[i] == box.id and model.geom(i).name != "conveyor_belt"
     ]
     nominal = model.geom_pos[ids].copy()
-    pick, place = [], []
+    pick_cases, place_cases = [], []
     offsets = list(product((-1, 0, 1), repeat=2))
+
+    # When: 9개 투입 위치와 9개 상자 위치×4개 빈 칸 조합을 촬영해 파지·배치 목표 추정
     with Camera(model, data, 7, height * 16 // 9, height) as camera:
         for direction in np.array(offsets):
             xy = model.body("bottle_target").pos[:2] + direction * 0.010
             data.joint("bottle_free").qpos[:2] = xy
             frame = camera.capture("pickup_view")
-            result = estimate_pick(frame, calibration, **CLOCK)
-            pick.append(assert_target_and_get_error_mm(result, [*xy, 0.118]))
+            pick_cases.append((estimate_pick(frame, calibration, **CLOCK), [*xy, 0.118]))
         try:
             for direction in np.array(offsets):
                 dx, dy = direction * 0.0275
@@ -77,10 +79,15 @@ def test_pick_and_place_error_stays_within_2mm_across_layouts(scene, height):
                         joint = model.body(f"bottle_placed_{i}").jntadr[0]
                         data.joint(joint).qpos[:2] = xy
                     frame = camera.capture("packing_view")
-                    result = estimate_place(frame, calibration, **CLOCK)
-                    place.append(assert_target_and_get_error_mm(result, [*cells[empty], 0.123]))
+                    place_cases.append(
+                        (estimate_place(frame, calibration, **CLOCK), [*cells[empty], 0.123])
+                    )
         finally:
             model.geom_pos[ids] = nominal
+
+    # Then: 모든 파지·배치 추정 결과가 유효하며 기준 좌표와의 오차가 2 mm 이내
+    pick = [assert_target_and_get_error_mm(res, exp) for res, exp in pick_cases]
+    place = [assert_target_and_get_error_mm(res, exp) for res, exp in place_cases]
     print(height, "Pick / Place mm", np.round(pick, 3), np.round(place, 3))
 
 
@@ -94,33 +101,45 @@ def test_replay_and_rejection(scene, estimate, name):
     한다. 회차·시각·카메라가 맞지 않거나 영상에서 목표 영역이 가려졌을 때는
     유효하지 않은 목표를 반환하고 위치를 비워야 한다.
     """
+    # Given: 저장된 RGB 영상으로 구성한 프레임과 비정상 입력 목록 준비
     model, data, calibration = scene
     rgb = cv2.imread(str(ROOT / f"docs/scene-v0-{name}-view.png"))[:, :, ::-1].copy()
     joints = JointSample(1.25, data.qpos[:12].copy(), data.qvel[:12].copy())
     frame = Frame(rgb, name + "_view", 7, 1.25, joints)
+
+    # When: 원본 장면에서 첫 추정 후 시뮬레이션 물체 위치만 이동시켜 동일 프레임 재추정
     first = estimate(frame, calibration, **CLOCK)
-    assert first.valid
-    # 같은 입력을 재생하면서 시험 측의 물체 위치만 바꾼다.
     original = data.qpos.copy()
     try:
         data.qpos[12:] = model.qpos0[12:]
         data.qpos[12::7] += 0.05
         mj.mj_forward(model, data)
-        assert estimate(frame, calibration, **CLOCK) == first
+        replayed = estimate(frame, calibration, **CLOCK)
     finally:
         data.qpos[:] = original
         mj.mj_forward(model, data)
+
+    # Then: 첫 추정 결과가 유효하며 장면 물체 이동 후에도 완전히 동일한 결과 재현
+    assert first.valid
+    assert replayed == first
+
+    # Given: 누락·회차 불일치·만료·카메라 불일치·가림·검은 화면 비정상 입력 준비
     covered = rgb.copy()
     covered[400:535, 830:970] = 0
-    for bad in [
+    bad_frames = [
         None,
         replace(frame, episode_id=6),
         replace(frame, time_s=1.0),
         replace(frame, camera_id="wrist_view"),
         replace(frame, rgb=covered),
         replace(frame, rgb=np.zeros_like(rgb)),
-    ]:
-        rejected = estimate(bad, calibration, **CLOCK)
+    ]
+
+    # When: 각 비정상 입력에 대해 목표 추정 실행
+    rejected_results = [estimate(bad, calibration, **CLOCK) for bad in bad_frames]
+
+    # Then: 모든 비정상 입력이 무효(valid=False, position_m=None)로 거부됨
+    for rejected in rejected_results:
         assert not rejected.valid and rejected.position_m is None
 
 
@@ -130,7 +149,14 @@ def test_missing_frame_yields_invalid_target(estimate):
 
     보정 객체도 None으로 두어 입력 프레임 부재만으로 안전하게 거부되는지 본다.
     """
-    assert not estimate(None, None, **CLOCK).valid
+    # Given: 프레임과 보정 객체가 모두 None인 입력 준비
+    frame, calibration = None, None
+
+    # When: 목표 추정 실행
+    result = estimate(frame, calibration, **CLOCK)
+
+    # Then: 안전하게 무효 목표를 반환
+    assert not result.valid
 
 
 @pytest.mark.parametrize(
@@ -142,6 +168,7 @@ def test_ambiguous_scene(scene, case):
     각 case는 후보가 둘인 장면, 뚜껑 후보가 넷인 장면, 구획선 가림, 회색 가림,
     320×180 축소 영상 중 하나다. 어느 경우든 유효 플래그는 거짓이고 위치는 None이어야 한다.
     """
+    # Given: case에 해당하는 모호·가림·저해상도 RGB 프레임 준비
     _, _, calibration = scene
     name = "pickup" if case in ("two_pick", "low_resolution") else "packing"
     estimate = estimate_pick if name == "pickup" else estimate_place
@@ -156,7 +183,12 @@ def test_ambiguous_scene(scene, case):
         rgb[570:665, 985:1080] = 130
     else:
         rgb = cv2.resize(rgb, (320, 180))
-    result = estimate(Frame(rgb, name + "_view", 7, 1.25), calibration, **CLOCK)
+    frame = Frame(rgb, name + "_view", 7, 1.25)
+
+    # When: 모호한 장면에 대해 목표 추정 실행
+    result = estimate(frame, calibration, **CLOCK)
+
+    # Then: 임의 좌표를 만들지 않고 무효(position_m=None)로 거부
     assert not result.valid and result.position_m is None
 
 
@@ -167,22 +199,36 @@ def test_detection_diagnostics(scene, caplog):
     카메라·회차 불일치, 오래된 프레임, 뚜껑 수 불일치는 각각 예상 사유로 기록되어야 하며,
     로그에 큰 RGB 배열의 표현이 포함되지 않아야 한다.
     """
+    # Given: 정상 투입 프레임과 DEBUG 레벨 로그 수집기 준비
     _, _, calibration = scene
     rgb = cv2.imread(str(ROOT / "docs/scene-v0-pickup-view.png"))[:, :, ::-1].copy()
     frame = Frame(rgb, "pickup_view", 7, 1.25)
     caplog.set_level("DEBUG", logger="src")
-    assert estimate_pick(frame, calibration, **CLOCK).valid
+
+    # When: 정상 프레임으로 파지 목표 추정 실행
+    valid_target = estimate_pick(frame, calibration, **CLOCK)
+
+    # Then: 유효 목표를 반환하고 초점거리·좌표·오차 진단 로그를 기록
+    assert valid_target.valid
     assert "focal_px=" in caplog.text and "position_m=" in caplog.text
     assert "error_mm=" in caplog.text
-    for bad, reason in [
+
+    # Given: 거부 사유별 비정상 입력 케이스 준비
+    bad_cases = [
         (None, "frame_missing"),
         (replace(frame, camera_id="packing_view"), "camera_mismatch"),
         (replace(frame, episode_id=6), "episode_mismatch"),
         (replace(frame, time_s=1.0), "frame_expired"),
         (replace(frame, rgb=np.zeros_like(rgb)), "cap_count_mismatch"),
-    ]:
+    ]
+
+    for bad, reason in bad_cases:
+        # When: 로그를 비운 뒤 각 비정상 입력으로 파지 목표 추정 실행
         caplog.clear()
-        assert not estimate_pick(bad, calibration, **CLOCK).valid
+        rejected_target = estimate_pick(bad, calibration, **CLOCK)
+
+        # Then: 무효 목표를 반환하고 예상 사유·회차·카메라만 남기며 RGB 배열 문자열은 제외
+        assert not rejected_target.valid
         rejected, = [m for m in caplog.messages if "reason=" in m]
         assert reason in rejected and "episode=7" in rejected
         assert "camera=pickup_view" in rejected and "array(" not in caplog.text
