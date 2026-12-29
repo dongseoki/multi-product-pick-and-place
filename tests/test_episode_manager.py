@@ -1,4 +1,4 @@
-"""ROS 없이 회차 실행 정책과 S10 결과 저장을 검증한다."""
+"""ROS 없이 S10 결과 저장과 S12 다음 회차 결정을 검증한다."""
 
 from dataclasses import replace
 
@@ -87,6 +87,7 @@ def test_sequential_episodes(episode_log):
         assert not manager.finish_episode(episode - 1, "S10", observation)
         assert manager.finish_episode(episode, "S10", observation)
         assert not manager.finish_episode(episode, "S10", observation)
+        assert manager.decide_next_state() == ("S13" if episode == 10 else "S0")
     assert list(manager.records) == list(range(1, 11))
     for episode, record in manager.records.items():
         assert record.trial_result.elapsed_s == episode
@@ -104,3 +105,52 @@ def test_failed_episode_blocks_next():
     assert not manager.finish_episode(1, "S10", TEMPORARY_OBSERVATION)
     assert not manager.records
     assert not manager.has_next_episode()
+
+
+def test_decision_requires_a_finished_episode():
+    manager = EpisodeManager()
+    with pytest.raises(RuntimeError):
+        manager.decide_next_state()
+    manager.start_episode()
+    with pytest.raises(RuntimeError):
+        manager.decide_next_state()
+
+
+def test_stopped_batch_cannot_advance_even_with_complete_records():
+    manager = EpisodeManager(episode_count=1)
+    assert manager.finish_episode(manager.start_episode(), "S10", TEMPORARY_OBSERVATION)
+    manager.stop()
+    with pytest.raises(RuntimeError):
+        manager.decide_next_state()
+
+
+@pytest.mark.parametrize("missing_id", [1, 2])
+def test_missing_previous_or_current_record_blocks_final_transition(missing_id):
+    manager = EpisodeManager(episode_count=2)
+    for _ in range(2):
+        assert manager.finish_episode(manager.start_episode(), "S10", TEMPORARY_OBSERVATION)
+    del manager.records[missing_id]
+    with pytest.raises(RuntimeError):
+        manager.decide_next_state()
+
+
+def test_unexpected_record_blocks_next_episode():
+    manager = EpisodeManager(episode_count=2)
+    assert manager.finish_episode(manager.start_episode(), "S10", TEMPORARY_OBSERVATION)
+    manager.records[2] = manager.records[1]
+    with pytest.raises(RuntimeError):
+        manager.decide_next_state()
+
+
+@pytest.mark.parametrize("count, expected", [(1, "S13"), (2, "S0")])
+def test_seating_failure_counts_once_without_retry(count, expected):
+    manager = EpisodeManager(episode_count=count)
+    observation = replace(TEMPORARY_OBSERVATION, seated=False)
+    assert manager.finish_episode(manager.start_episode(), "S10", observation)
+    records = manager.records.copy()
+    assert manager.decide_next_state() == expected
+    assert manager.decide_next_state() == expected
+    assert manager.episode_id == 1
+    assert manager.records == records
+    if count == 2:
+        assert manager.start_episode() == 2

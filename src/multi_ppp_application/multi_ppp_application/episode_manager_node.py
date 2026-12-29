@@ -80,9 +80,23 @@ class EpisodeManagerNode(Node):
             episode, response.result.final_state, TEMPORARY_OBSERVATION,
         ):
             self._fail('unexpected task result')
-        elif self.manager.has_next_episode():
+        else:
+            logger.info('episode=%s from=S10 to=S12', episode)
+            self._advance_after_episode()
+
+    def _advance_after_episode(self):
+        """S12의 결정에 따라 다음 회차를 요청하거나 S13에 진입한다."""
+        try:
+            next_state = self.manager.decide_next_state()
+        except RuntimeError as error:
+            self._fail(str(error))
+            return
+
+        logger.info('episode=%s from=S12 to=%s', self.manager.episode_id, next_state)
+        if next_state == 'S0':
             self._send_task_goal()
         else:
+            # TODO: WBS 4에서 S13 본시험 판정과 기록을 수행한다.
             self.completion.set_result(0)
 
     def _check_timeout(self):

@@ -53,14 +53,17 @@ def wait_for(child, path, text):
     pytest.fail(path.read_text())
 
 
-def check_episodes(output):
+def check_episodes(output, episode_count=10):
     expected = []
-    for episode in range(1, 11):
+    for episode in range(1, episode_count + 1):
         expected.append(f"episode={episode} start")
         expected.extend(
             f"episode={episode} from=S{state} to=S{state + 1}" for state in range(10)
         )
         expected.append(f"episode={episode} end")
+        expected.append(f"episode={episode} from=S10 to=S12")
+        next_state = "S13" if episode == episode_count else "S0"
+        expected.append(f"episode={episode} from=S12 to={next_state}")
     assert re.findall(r"episode=.*", output) == expected, output
 
 
@@ -68,7 +71,7 @@ def test_launch_keeps_task_server_alive(tmp_path):
     path = tmp_path / "launch.txt"
     with process(["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
                   "headless:=true"], path) as child:
-        wait_for(child, path, "episode=10 end")
+        wait_for(child, path, "episode=10 from=S12 to=S13")
         check_episodes(path.read_text())
         wait_for(child, path, "Configured and activated arm_position_controller")
         assert child.poll() is None
@@ -84,10 +87,11 @@ def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path):
     command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
                "headless:=true", "episode_count:=2"]
     with process(command, path) as child:
-        wait_for(child, path, "episode=2 end")
+        wait_for(child, path, "episode=2 from=S12 to=S13")
         wait_for(child, path, "Configured and activated arm_position_controller")
         nodes = subprocess.run(
-            ["ros2", "node", "list"], capture_output=True, text=True, timeout=10,
+            ["ros2", "node", "list", "--no-daemon", "--spin-time", "2"],
+            capture_output=True, text=True, timeout=10,
         )
         assert nodes.returncode == 0, nodes.stderr
         assert nodes.stdout.splitlines().count("/controller_manager") == 1
@@ -108,7 +112,7 @@ def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path):
         assert child.poll() is None
     output = path.read_text()
     assert "v0.xml" in output
-    assert "episode=2 end" in output
+    check_episodes(output, episode_count=2)
     assert "Error" not in output
 
 
@@ -132,6 +136,7 @@ def test_server_loss_stops_batch(tmp_path):
             output = path.read_text()
             assert "timeout" in output
             assert "episode=2" not in output and "episode=1 end" not in output
+            assert "to=S12" not in output
 
 
 def test_reject_overlap_cancel_and_reuse(tmp_path):
@@ -183,3 +188,4 @@ def test_client_timeout_cancels_active_task(tmp_path):
         assert "episode=1 from=S0" in result.stderr
         assert "cancel confirmed" in result.stderr
         assert "episode=2" not in result.stderr
+        assert "to=S12" not in result.stderr

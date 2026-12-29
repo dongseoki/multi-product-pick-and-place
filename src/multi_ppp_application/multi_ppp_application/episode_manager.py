@@ -1,6 +1,7 @@
-import logging
 from dataclasses import dataclass
+import logging
 from math import isfinite
+from typing import Literal
 
 from .trial_result import TrialResult
 
@@ -21,6 +22,7 @@ class EpisodeObservation:
     first_failure_time_s: float | None = None
     first_failure_reason: str | None = None
     first_failure_pair: tuple[str, str] | None = None
+
 
 # TODO
 # WBS 14에서 실제 관측 종료 후 수집한 값으로 교체한다.
@@ -127,6 +129,18 @@ class EpisodeManager:
         self.active = False
         logger.info('episode=%s end', episode_id)
         return True
+
+    def decide_next_state(self) -> Literal['S0', 'S13']:
+        """S12에서 현재 회차까지의 기록을 확인하고 다음 상태를 결정한다."""
+        if self.active or self.stopped or self.episode_id == 0:
+            raise RuntimeError('Episode is not finalized or batch is stopped')
+
+        # 안착에 실패해도 기록이 저장된 배치는 다시 시도하지 않는다.
+        expected_ids = set(range(1, self.episode_id + 1))
+        if self.records.keys() != expected_ids:
+            raise RuntimeError('Inconsistent episode records')
+
+        return 'S13' if self.episode_id == self.episode_count else 'S0'
 
     def stop(self) -> None:
         """실패나 결과 미확정 시 재시도와 다음 회차 진입을 막는다."""
