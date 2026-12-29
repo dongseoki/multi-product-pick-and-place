@@ -7,6 +7,6 @@
 | Action 거절 | task_manager | `task_manager_node.py` | `on_goal` | busy 아님, episode_id != 0 | 구현 |
 | timeout/취소 | episode_manager | `episode_manager_node.py` | `_check_timeout`, `cancel_task`, `_on_result` | 취소 최종 상태 확인 | 구현. 미확정/실패 시 배치 중단 |
 | S11 중단 감시 | 미확인 | — | — | 안전 조건 감지 및 정지 기록 | 미구현으로 확인 |
-| S12 다음 회차 결정 | episode_manager | `episode_manager.py` | `has_next_episode` | 설정 회차 수 소진 | 부분 구현 |
-| S13 본시험 판정 | 판정기 미연결 | `trial_result.py` 자료형만 확인 | — | 10회 판정 | 미구현/연결 근거 없음 |
+| S12 다음 회차 결정 | episode_manager | `episode_manager.py` | `decide_next_state` | 회차 기록 확인 후 S0 또는 S13 선택 | 구현 |
+| S13 본시험 판정 | episode_manager | `episode_manager.py`, `judge.py` | `finalize_batch` | 전체 판정과 회차별 진단 저장 | [임시 관측으로 검증](wbs-4-s13.html) |
 | Perception·Motion Planner | 후속 설계 | — | — | 관측 및 궤적 생성 | 설계에만 존재 |

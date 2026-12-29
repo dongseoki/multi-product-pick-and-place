@@ -108,7 +108,12 @@ class EpisodeManagerNode(Node):
         if next_state is BehaviorState.STANDBY:
             self._send_task_goal()
         else:
-            # TODO: WBS 4에서 S13 본시험 판정과 기록을 수행한다.
+            try:
+                self.manager.finalize_batch()
+            except RuntimeError as error:
+                self._fail(str(error))
+                return
+            # 불합격도 판정과 기록을 마쳤으면 정상 종료한다.
             self.completion.set_result(0)
 
     def _check_timeout(self):

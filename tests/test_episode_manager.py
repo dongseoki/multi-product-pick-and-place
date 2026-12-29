@@ -1,4 +1,4 @@
-"""ROS 없이 S10 결과 저장과 S12 다음 회차 결정을 검증한다."""
+"""ROS 없이 S10 결과 저장과 S12 분기, S13 판정과 진단을 검증한다."""
 
 from dataclasses import replace
 
@@ -165,3 +165,86 @@ def test_seating_failure_counts_once_without_retry(count, expected):
     assert manager.records == records
     if count == 2:
         assert manager.start_episode() == 2
+
+
+def completed_batch(count=10, **changes):
+    """마지막 회차에만 다른 관측을 주고 S10을 거쳐 기록한다."""
+    manager = EpisodeManager(episode_count=count)
+    for episode in range(1, count + 1):
+        observation = TEMPORARY_OBSERVATION
+        if episode == count:
+            observation = replace(observation, **changes)
+        assert manager.finish_episode(manager.start_episode(), BehaviorState.FINALIZE, observation)
+    return manager
+
+
+@pytest.mark.parametrize("misses, expected", [(0, True), (1, True), (2, False)])
+def test_batch_seating_threshold(misses, expected):
+    manager = EpisodeManager()
+    for index in range(10):
+        observation = replace(TEMPORARY_OBSERVATION, seated=index >= misses)
+        assert manager.finish_episode(manager.start_episode(), BehaviorState.FINALIZE, observation)
+    assert manager.finalize_batch().passed is expected
+
+
+@pytest.mark.parametrize("event", ["print_contact", "dropped", "neighboring_bottle_contact"])
+def test_batch_fails_on_one_prohibited_event(event):
+    manager = completed_batch(**{event: True})
+    assert manager.finalize_batch().passed is False
+
+
+@pytest.mark.parametrize("limit, met", [(None, None), (5.0, True), (4.5, False)])
+def test_batch_keeps_diagnostics_ordered_and_separate(limit, met):
+    manager = completed_batch(t_standby_s=7.0, box_wall_contact=True)
+    records = manager.records.copy()
+    manager.records = dict(reversed(manager.records.items()))
+    result = manager.finalize_batch(cycle_time_limit_s=limit)
+    assert result.passed is True
+    assert result.trial_count == 10
+    assert result.cycle_time_limit_s == limit
+    assert [item.trial_id for item in result.diagnostics] == [str(i) for i in range(1, 11)]
+    for item in result.diagnostics[:-1]:
+        assert item.elapsed_s == 4.5
+        assert item.cycle_time_met is (None if limit is None else True)
+        assert item.box_wall_contact is False
+    last = result.diagnostics[-1]
+    assert last.elapsed_s == 5.0
+    assert last.cycle_time_met is met
+    assert last.box_wall_contact is True
+    assert manager.records == records
+
+
+@pytest.mark.parametrize("count", [2, 10, 11])
+def test_batch_recorded_once_and_checks_skip_judgment(count, episode_log):
+    manager = completed_batch(count)
+    assert manager.batch_result is None
+    result = manager.finalize_batch()
+    assert result.passed is (True if count == 10 else None)
+    assert result.trial_count == len(result.diagnostics) == count
+    assert manager.finalize_batch() is manager.batch_result is result
+    messages = episode_log.messages
+    assert sum("event=judgment " in msg for msg in messages) == (1 if count == 10 else 0)
+    assert sum("event=trial_diagnostic " in msg for msg in messages) == count
+    assert sum("event=batch_completed " in msg for msg in messages) == 1
+
+
+@pytest.mark.parametrize("state", ["pending", "active", "missing", "extra", "stopped"])
+def test_invalid_batch_cannot_be_judged(state, episode_log):
+    manager = completed_batch(2)
+    if state in ("pending", "active"):
+        manager = EpisodeManager()
+        assert manager.finish_episode(
+            manager.start_episode(), BehaviorState.FINALIZE, TEMPORARY_OBSERVATION,
+        )
+        if state == "active":
+            manager.start_episode()
+    elif state == "missing":
+        del manager.records[1]
+    elif state == "extra":
+        manager.records[3] = manager.records[1]
+    else:
+        manager.stop()
+    with pytest.raises(RuntimeError):
+        manager.finalize_batch()
+    assert manager.batch_result is None
+    assert not any("event=" in message for message in episode_log.messages)

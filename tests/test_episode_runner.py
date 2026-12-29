@@ -65,19 +65,35 @@ def check_episodes(output, episode_count=10):
         next_state = "S13" if episode == episode_count else "S0"
         expected.append(f"episode={episode} from=S12 to={next_state}")
     assert re.findall(r"episode=.*", output) == expected, output
+    events = []
+    if episode_count == 10:
+        events.append("event=judgment trials=10 seated=10 prohibited=False passed=True")
+    events.extend(
+        f"event=trial_diagnostic trial_id={trial_id} elapsed_s=4.5 "
+        "cycle_time_met=None box_wall_contact=False"
+        for trial_id in range(1, episode_count + 1)
+    )
+    mode = "temporary" if episode_count == 10 else "check"
+    passed = True if episode_count == 10 else None
+    events.append(f"event=batch_completed mode={mode} trials={episode_count} passed={passed}")
+    assert re.findall(r"event=(?:judgment|trial_diagnostic|batch_completed) .*", output) == events
+    assert output.index(expected[-1]) < output.index(events[0])
 
 
-def test_launch_keeps_task_server_alive(tmp_path):
+def test_launch_keeps_task_server_alive(tmp_path, monkeypatch):
     path = tmp_path / "launch.txt"
     with process(["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
                   "headless:=true"], path) as child:
-        wait_for(child, path, "episode=10 from=S12 to=S13")
+        wait_for(child, path, "event=batch_completed mode=temporary trials=10 passed=True")
         check_episodes(path.read_text())
         wait_for(child, path, "Configured and activated arm_position_controller")
         assert child.poll() is None
+        log_path = tmp_path / "episodes.log"
+        monkeypatch.setenv("PPP_LOG_FILE", str(log_path))
         result = subprocess.run(RUN + ["episode_runner"], capture_output=True, text=True, timeout=20)
         assert result.returncode == 0, result.stderr
         check_episodes(result.stderr)
+        check_episodes(log_path.read_text())
     assert "Traceback" not in path.read_text()
     assert "Configured and activated arm_position_controller" in path.read_text()
 
@@ -87,10 +103,10 @@ def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path):
     command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
                "headless:=true", "episode_count:=2"]
     with process(command, path) as child:
-        wait_for(child, path, "episode=2 from=S12 to=S13")
+        wait_for(child, path, "event=batch_completed mode=check trials=2 passed=None")
         wait_for(child, path, "Configured and activated arm_position_controller")
         nodes = subprocess.run(
-            ["ros2", "node", "list", "--no-daemon", "--spin-time", "2"],
+            ["ros2", "node", "list", "--no-daemon", "--spin-time", "5"],
             capture_output=True, text=True, timeout=10,
         )
         assert nodes.returncode == 0, nodes.stderr
@@ -137,6 +153,7 @@ def test_server_loss_stops_batch(tmp_path):
             assert "timeout" in output
             assert "episode=2" not in output and "episode=1 end" not in output
             assert "to=S12" not in output
+            assert "event=" not in output
 
 
 def test_reject_overlap_cancel_and_reuse(tmp_path):
@@ -189,3 +206,38 @@ def test_client_timeout_cancels_active_task(tmp_path):
         assert "cancel confirmed" in result.stderr
         assert "episode=2" not in result.stderr
         assert "to=S12" not in result.stderr
+        assert "event=" not in result.stderr
+
+
+@pytest.mark.parametrize("missing_record", [False, True])
+def test_node_distinguishes_failed_judgment_from_incomplete_batch(missing_record):
+    from dataclasses import replace
+
+    import rclpy
+    from multi_ppp_application.behavior_state import BehaviorState
+    from multi_ppp_application.episode_manager import TEMPORARY_OBSERVATION
+    from multi_ppp_application.episode_manager_node import EpisodeManagerNode
+
+    rclpy.init()
+    node = EpisodeManagerNode()
+    try:
+        manager = node.manager
+        for index in range(10):
+            observation = replace(TEMPORARY_OBSERVATION, dropped=index == 9)
+            assert manager.finish_episode(
+                manager.start_episode(), BehaviorState.FINALIZE, observation,
+            )
+        if missing_record:
+            del manager.records[1]
+        node._advance_after_episode()
+        assert node.completion.done()
+        if missing_record:
+            assert node.completion.result() == 1
+            assert manager.batch_result is None
+        else:
+            assert node.completion.result() == 0
+            assert manager.batch_result.passed is False
+    finally:
+        node.client.destroy()
+        node.destroy_node()
+        rclpy.try_shutdown()

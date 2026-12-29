@@ -3,6 +3,7 @@ import logging
 from math import isfinite
 
 from .behavior_state import BehaviorState
+from .judge import MAIN_TRIAL_COUNT, judge_cycle_time, judge_trial_batch
 from .trial_result import TrialResult
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,26 @@ class EpisodeRecord:
     diagnostic_log: EpisodeDiagnostic
 
 
+@dataclass(frozen=True)
+class TrialDiagnosticResult:
+    """전체 합격 여부와 별도로 기록하는 회차별 성능과 벽 접촉."""
+
+    trial_id: str
+    elapsed_s: float
+    cycle_time_met: bool | None
+    box_wall_contact: bool
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    """S13에서 확정한 결과. 점검 실행은 passed를 None으로 남긴다."""
+
+    trial_count: int
+    passed: bool | None
+    cycle_time_limit_s: float | None
+    diagnostics: tuple[TrialDiagnosticResult, ...]
+
+
 class EpisodeManager:
     """회차 ID를 부여하고 각 회차의 시작과 종료를 관리한다."""
 
@@ -69,6 +90,7 @@ class EpisodeManager:
         self.active = False
         self.stopped = False
         self.records: dict[int, EpisodeRecord] = {}
+        self.batch_result: BatchResult | None = None
 
     def has_next_episode(self) -> bool:
         """진행 중이거나 중단된 배치에서는 다음 회차를 시작할 수 없다."""
@@ -145,6 +167,40 @@ class EpisodeManager:
             if self.episode_id == self.episode_count
             else BehaviorState.STANDBY
         )
+
+    def finalize_batch(self, cycle_time_limit_s: float | None = None) -> BatchResult:
+        """S13에서 최초 집계 결과를 보관하고 이후 요청에는 같은 결과를 돌려준다."""
+        if self.batch_result is not None:
+            return self.batch_result
+        if self.decide_next_state() is not BehaviorState.JUDGE_BATCH:
+            raise RuntimeError('Batch still has pending episodes')
+
+        records = [self.records[i] for i in sorted(self.records)]
+        passed = None
+        if len(records) == MAIN_TRIAL_COUNT:
+            passed = judge_trial_batch([record.trial_result for record in records])
+
+        diagnostics = tuple(
+            TrialDiagnosticResult(
+                trial_id=record.diagnostic_log.trial_id,
+                elapsed_s=record.trial_result.elapsed_s,
+                cycle_time_met=judge_cycle_time(record.trial_result, cycle_time_limit_s),
+                box_wall_contact=record.diagnostic_log.box_wall_contact,
+            )
+            for record in records
+        )
+        self.batch_result = BatchResult(len(records), passed, cycle_time_limit_s, diagnostics)
+        for item in diagnostics:
+            logger.info(
+                'event=trial_diagnostic trial_id=%s elapsed_s=%s cycle_time_met=%s '
+                'box_wall_contact=%s',
+                item.trial_id, item.elapsed_s, item.cycle_time_met, item.box_wall_contact,
+            )
+        logger.info(
+            'event=batch_completed mode=%s trials=%d passed=%s',
+            'check' if passed is None else 'temporary', len(records), passed,
+        )
+        return self.batch_result
 
     def stop(self) -> None:
         """실패나 결과 미확정 시 재시도와 다음 회차 진입을 막는다."""

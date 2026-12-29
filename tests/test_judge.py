@@ -81,7 +81,7 @@ def test_allowed_drop_without_seating_counts_as_one_miss():
 
 def test_judgment_log_includes_counts(caplog):
     """최종 판정에 안착 횟수와 금지 사건 유무를 함께 기록한다."""
-    with caplog.at_level("INFO", logger="src.judge"):
+    with caplog.at_level("INFO", logger=judge_trial_batch.__module__):
         assert not judge_trial_batch([SUCCESS] * 9 + [replace(SUCCESS, dropped=True)])
     summary, = caplog.messages
     assert "seated=10" in summary and "prohibited=True" in summary
