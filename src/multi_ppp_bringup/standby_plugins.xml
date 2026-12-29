@@ -1,0 +1,5 @@
+<library path="standby_monitor">
+  <class name="multi_ppp_bringup/StandbyMonitor"
+         type="multi_ppp::StandbyMonitor"
+         base_class_type="mujoco_ros2_control_plugins::MuJoCoROS2ControlPluginBase"/>
+</library>

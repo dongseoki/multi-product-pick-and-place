@@ -2,6 +2,15 @@ cmake_minimum_required(VERSION 3.8)
 project(multi_ppp_bringup)
 
 find_package(ament_cmake REQUIRED)
+find_package(multi_ppp_interfaces REQUIRED)
+find_package(mujoco_ros2_control_plugins REQUIRED)
+find_package(pluginlib REQUIRED)
+
+add_library(standby_monitor SHARED src/standby_monitor.cpp)
+target_compile_features(standby_monitor PRIVATE cxx_std_17)
+ament_target_dependencies(standby_monitor multi_ppp_interfaces mujoco_ros2_control_plugins pluginlib)
+pluginlib_export_plugin_description_file(mujoco_ros2_control_plugins standby_plugins.xml)
+install(TARGETS standby_monitor LIBRARY DESTINATION lib)
 
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}

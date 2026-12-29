@@ -3,7 +3,7 @@ import logging
 from math import isfinite
 
 from .behavior_state import BehaviorState
-from .judge import MAIN_TRIAL_COUNT, judge_cycle_time, judge_trial_batch
+from .judge import judge_cycle_time, judge_trial_batch, MAIN_TRIAL_COUNT
 from .trial_result import TrialResult
 
 logger = logging.getLogger(__name__)
@@ -81,20 +81,25 @@ class BatchResult:
 class EpisodeManager:
     """회차 ID를 부여하고 각 회차의 시작과 종료를 관리한다."""
 
-    def __init__(self, episode_count: int = 10):
+    def __init__(self, episode_count: int = 10, start_episode_id: int = 1):
         """새 배치의 회차 번호와 진행 상태를 초기화한다."""
         if episode_count < 1:
             raise ValueError('episode_count must be positive')
         self.episode_count = episode_count
-        self.episode_id = 0
+        if start_episode_id < 1 or start_episode_id + episode_count > 2**32:
+            raise ValueError('episode IDs must be positive uint32')
+        self.start_episode_id = start_episode_id
+        self.last_episode_id = start_episode_id + episode_count - 1
+        self.episode_id = start_episode_id - 1
         self.active = False
         self.stopped = False
+        self.initialization_error: str | None = None
         self.records: dict[int, EpisodeRecord] = {}
         self.batch_result: BatchResult | None = None
 
     def has_next_episode(self) -> bool:
         """진행 중이거나 중단된 배치에서는 다음 회차를 시작할 수 없다."""
-        return not self.active and not self.stopped and self.episode_id < self.episode_count
+        return not self.active and not self.stopped and self.episode_id < self.last_episode_id
 
     def start_episode(self) -> int:
         """한 번에 한 회차만 열고 작업 요청에 사용할 ID를 반환한다."""
@@ -103,26 +108,14 @@ class EpisodeManager:
         self.episode_id += 1
         self.active = True
         logger.info('episode=%s start', self.episode_id)
-
-        # 1. 환경 초기화 (TODO: WBS 5)
-        # self.environment.reset()
-
-        # 2. 물체 배치 (TODO: WBS 5)
-        # 본시험에는 episode_id에 미리 배정한 병과 박스 위치를 적용한다.
-        # self.environment.randomize_object_pose()  # 임의 배치 실험용
-
-        # 3. 환경 준비 확인 (TODO: WBS 5)
-        # if not self.environment.is_ready():
-        #     준비가 끝날 때까지 작업 시작을 보류하고 초기화 오류는 S11로 전달한다.
-
-        # 4. Pick & Place 실행 요청은 노드가 이 ID로 전송한다.
         return self.episode_id
 
     def finish_episode(
         self, episode_id: int, final_state: BehaviorState, observation: EpisodeObservation,
     ) -> bool:
         """현재 회차의 S10 관측으로 결과와 진단을 한 번만 확정한다."""
-        if not self.active or episode_id != self.episode_id or final_state is not BehaviorState.FINALIZE:
+        if (not self.active or episode_id != self.episode_id or
+                final_state is not BehaviorState.FINALIZE):
             return False
         start = observation.t_start_s
         standby = observation.t_standby_s
@@ -154,17 +147,17 @@ class EpisodeManager:
 
     def decide_next_state(self) -> BehaviorState:
         """S12에서 현재 회차까지의 기록을 확인하고 다음 상태를 결정한다."""
-        if self.active or self.stopped or self.episode_id == 0:
+        if self.active or self.stopped or self.episode_id < self.start_episode_id:
             raise RuntimeError('Episode is not finalized or batch is stopped')
 
         # 안착에 실패해도 기록이 저장된 배치는 다시 시도하지 않는다.
-        expected_ids = set(range(1, self.episode_id + 1))
+        expected_ids = set(range(self.start_episode_id, self.episode_id + 1))
         if self.records.keys() != expected_ids:
             raise RuntimeError('Inconsistent episode records')
 
         return (
             BehaviorState.JUDGE_BATCH
-            if self.episode_id == self.episode_count
+            if self.episode_id == self.last_episode_id
             else BehaviorState.STANDBY
         )
 
@@ -201,6 +194,12 @@ class EpisodeManager:
             'check' if passed is None else 'temporary', len(records), passed,
         )
         return self.batch_result
+
+    def abort_initialization(self, reason: str) -> BehaviorState:
+        """S0 실패는 원인을 보존하고 S11에서 배치를 중지한다."""
+        self.initialization_error = reason
+        self.stop()
+        return BehaviorState.STOP
 
     def stop(self) -> None:
         """실패나 결과 미확정 시 재시도와 다음 회차 진입을 막는다."""

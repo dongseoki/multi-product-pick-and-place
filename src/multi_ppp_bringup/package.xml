@@ -8,6 +8,9 @@
   <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>multi_ppp_interfaces</depend>
+  <depend>mujoco_ros2_control_plugins</depend>
+  <depend>pluginlib</depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>multi_ppp_application</exec_depend>

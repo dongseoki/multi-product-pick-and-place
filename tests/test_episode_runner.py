@@ -98,6 +98,10 @@ def test_launch_keeps_task_server_alive(tmp_path, monkeypatch):
 
     # Then: 초기·후속 10회 배치 로그가 모두 계약과 일치하고 런치에 예외가 없음
     check_episodes(initial_output)
+    assert initial_output.count("event=standby_ready") == 10
+    assert re.findall(r"event=standby_ready trial_id=(\d+) generation=(\d+)", initial_output) == [
+        (str(index), str(index)) for index in range(1, 11)
+    ]
     assert server_alive
     assert result.returncode == 0, result.stderr
     check_episodes(result.stderr)
@@ -294,3 +298,52 @@ def test_node_distinguishes_failed_judgment_from_incomplete_batch(missing_record
         node.client.destroy()
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path):
+    """저장한 7~9회차 A→B→A와 대기 간격을 확인하고 틀린 배치 요청은 S11에서 차단한다."""
+    # Given: 투입대와 벨트 양쪽 경계, 중간 대기시간을 포함한 재생 요청 준비
+    a = "0.184,-0.074,0.043,0.183"
+    b = "0.203,-0.055,0.097,0.237"
+    table = tmp_path / "replay.csv"
+    header = "episode_id,pickup_x,pickup_y,box_x,box_y\n"
+    table.write_text(header + f"7,{a}\n8,{b}\n9,{a}\n")
+    path = tmp_path / "launch.txt"
+    command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
+               "headless:=true", "episode_count:=3", "start_episode_id:=7",
+               "episode_interval_s:=0.5", f"layouts_file:={table}"]
+
+    # When: 같은 시뮬레이터에서 세 회차를 연속 실행
+    with process(command, path) as child:
+        wait_for(child, path, "event=batch_completed mode=check trials=3 passed=None")
+        output = path.read_text()
+
+        # Then: 실제 리셋 상태의 좌표·세대·그리퍼 명령이 각 회차와 일치하고 간격이 적용됨
+        waits = re.findall(r"event=interval_complete waited_s=([0-9.]+)", output)
+        assert len(waits) == 2 and all(float(wait) >= 0.5 for wait in waits)
+        assert output.count("event=standby_ready") == 3
+        for generation, xy in enumerate([a, b, a], 1):
+            episode = generation + 6
+            x, y, bx, by = xy.split(",")
+            expected = (f"trial_id={episode} generation={generation} "
+                        f"pickup_xy=({x}, {y}) box_xy=({bx}, {by})")
+            assert output.index(expected) < output.index(f"episode={episode} from=S0 to=S1")
+        assert len(re.findall(r"hold_rad=\(.*?, 0\.15\)", output)) == 3
+        assert "episode=9 from=S12 to=S13" in output
+
+        # Given: 7회차의 실제 키프레임과 다른 예상 좌표 준비
+        table.write_text(header + f"7,{b}\n")
+
+        # When: 거짓 배치표를 가진 회차 노드에서 동일 장면에 초기화 요청
+        failed = subprocess.run(
+            RUN + ["episode_runner", "--ros-args", "-p", f"layouts_file:={table}",
+                   "-p", "start_episode_id:=7", "-p", "episode_count:=1"],
+            capture_output=True, text=True, timeout=18)
+
+    # Then: 이전 관측으로 작업을 허용하지 않고 원인을 남겨 배치를 중지
+    assert failed.returncode != 0
+    assert "episode=7 from=S0 to=S11 reason=initialization failed" in failed.stderr
+    assert "reset does not match scheduled XY" in failed.stderr
+    assert not re.search(r"from=S0 to=S1\b", failed.stderr)
+    assert "event=standby_ready" not in failed.stderr
+    assert "from=S10" not in failed.stderr

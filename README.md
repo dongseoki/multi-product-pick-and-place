@@ -65,6 +65,17 @@ PPP_LOG_LEVEL=INFO PPP_LOG_FILE=logs/episodes.log ROS_LOG_DIR=logs/ros \
   ros2 launch multi_ppp_bringup multi_ppp_launch.py headless:=true
 ```
 
+### S0 배치 전환 육안 확인
+
+위 빌드와 환경 설정 후 실행한다. 시드 42로 생성한 10개 배치를 차례로 적용한다. 앞 회차가 끝나고 다음 회차를 시작하기까지 3초를 기다린다. 기본 대기는 0초다.
+
+```sh
+ROS_LOG_DIR="$PWD/logs/ros" ros2 launch multi_ppp_bringup multi_ppp_launch.py \
+  seed:=42 episode_count:=10 episode_interval_s:=3.0
+```
+
+투입 병과 박스 안의 기존 병 3개가 회차별로 바뀌고 벨트와 로봇팔은 제자리에 유지된다. `event=standby_ready`가 각 회차의 준비 확인 기록이다. 7회차만 보려면 `start_episode_id:=7 episode_count:=1`을 사용한다. 현재 S1 진입과 안착 판정은 임시 동작이다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
+
 ### Docker 개발 환경에서 실행
 
 Ubuntu 24.04 또는 WSL2 Ubuntu 24.04에서 [Docker Quick Start](docs/docker.md)에 따라 이미지를 빌드하고 컨테이너를 실행한다. VS Code의 Dev Containers로 접속해 MuJoCo Viewer와 ROS 2 Jazzy를 실행할 수 있다. WSL2에서는 Docker Desktop 연동을 사용한다.

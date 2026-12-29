@@ -373,3 +373,21 @@ def test_invalid_batch_cannot_be_judged(state, episode_log):
         manager.finalize_batch()
     assert manager.batch_result is None
     assert not any("event=" in message for message in episode_log.messages)
+
+
+def test_initialization_failure_stops_selected_episode_without_record():
+    """7회차 초기화 오류는 S11과 원인을 남기고 임시 성공 저장과 다음 회차 시작을 차단한다."""
+    # Given: 7회차부터 두 배치를 실행하는 회차 관리자 준비
+    manager = EpisodeManager(episode_count=2, start_episode_id=7)
+    episode = manager.start_episode()
+
+    # When: 대기 명령 검증 실패로 초기화를 중단
+    state = manager.abort_initialization("invalid standby command")
+
+    # Then: 해당 회차에서 S11로 전이하고 결과 저장과 후속 요청을 차단
+    assert episode == 7
+    assert state is BehaviorState.STOP
+    assert manager.initialization_error == "invalid standby command"
+    assert not manager.has_next_episode()
+    assert not manager.finish_episode(episode, BehaviorState.FINALIZE, TEMPORARY_OBSERVATION)
+    assert not manager.records

@@ -1,0 +1,11 @@
+# Simulation-only, queried while paused. Empty keyframe reads the reset counter.
+string keyframe
+---
+uint64 generation
+bool ready
+string reason
+string mujoco_version
+float64[7] command
+float64[2] pickup_xy
+float64[2] box_xy
+bool first_step_checked

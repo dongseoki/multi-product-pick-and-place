@@ -7,6 +7,10 @@
   <maintainer email="dongseok.lee.log@gmail.com">dslee</maintainer>
   <license>TODO: License declaration</license>
 
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>mujoco_ros2_control_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>action_msgs</exec_depend>
   <exec_depend>multi_ppp_interfaces</exec_depend>

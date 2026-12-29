@@ -1,0 +1,5 @@
+/**:
+  ros__parameters:
+    mujoco_plugins:
+      standby:
+        type: multi_ppp_bringup/StandbyMonitor

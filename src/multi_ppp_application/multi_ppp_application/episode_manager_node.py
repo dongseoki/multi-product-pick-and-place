@@ -1,6 +1,7 @@
 """회차 정책과 ExecuteTask 액션 클라이언트를 연결한다."""
 
 import logging
+from math import isfinite
 from time import monotonic
 
 from action_msgs.msg import GoalStatus
@@ -11,6 +12,7 @@ from rclpy.task import Future
 
 from .behavior_state import BehaviorState
 from .episode_manager import EpisodeManager, TEMPORARY_OBSERVATION
+from .simulation_environment import SimulationEnvironment
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +23,18 @@ class EpisodeManagerNode(Node):
     def __init__(self):
         """작업 서버와 회차 실행 제한을 설정한다."""
         super().__init__('episode_manager')
-        self.manager = EpisodeManager(self.declare_parameter('episode_count', 10).value)
+        self.manager = EpisodeManager(
+            self.declare_parameter('episode_count', 10).value,
+            self.declare_parameter('start_episode_id', 1).value,
+        )
+        self.interval = self.declare_parameter('episode_interval_s', 0.0).value
+        if not isfinite(self.interval) or self.interval < 0:
+            raise ValueError('episode_interval_s must be finite and nonnegative')
+        layouts = self.declare_parameter('layouts_file', '').value
+        self.environment = SimulationEnvironment(self, layouts) if layouts else None
+        self.wait_started = None
+        self.preparing = False
+        self.pending_reset = False
         self.timeout = self.declare_parameter('timeout_s', 10.0).value
         if self.timeout <= 0:
             raise ValueError('timeout_s must be positive')
@@ -36,11 +49,32 @@ class EpisodeManagerNode(Node):
             self._fail('execute_task server unavailable')
             return
         self.create_timer(0.05, self._check_timeout)
-        self._send_task_goal()
+        self._start_episode()
+
+    def _start_episode(self):
+        self.manager.start_episode()
+        self.goal = None
+        if self.environment is None:
+            # Standalone Action contract tests have no simulator.
+            self._send_task_goal()
+            return
+        self.environment.observation = None
+        self.preparing = True
+        self.deadline = monotonic() + self.timeout
+
+    async def _prepare(self):
+        try:
+            if await self.environment.prepare(self.manager.episode_id):
+                self.preparing = False
+                self._send_task_goal()
+        except Exception as error:
+            if not self.completion.done():
+                self._fail(f'initialization failed: {error}')
+        finally:
+            self.pending_reset = False
 
     def _send_task_goal(self):
-        episode = self.manager.start_episode()
-        self.goal = None
+        episode = self.manager.episode_id
         self.deadline = monotonic() + self.timeout
         request = ExecuteTask.Goal(episode_id=episode)
         pending = self.client.send_goal_async(
@@ -106,7 +140,10 @@ class EpisodeManagerNode(Node):
             self.manager.episode_id, BehaviorState.NEXT_EPISODE.value, next_state.value,
         )
         if next_state is BehaviorState.STANDBY:
-            self._send_task_goal()
+            if self.interval:
+                self.wait_started = monotonic()
+            else:
+                self._start_episode()
         else:
             try:
                 self.manager.finalize_batch()
@@ -117,7 +154,23 @@ class EpisodeManagerNode(Node):
             self.completion.set_result(0)
 
     def _check_timeout(self):
-        if self.completion.done() or monotonic() < self.deadline:
+        if self.completion.done():
+            return
+        if self.wait_started is not None:
+            elapsed = monotonic() - self.wait_started
+            if elapsed >= self.interval:
+                logger.info('event=interval_complete waited_s=%.3f', elapsed)
+                self.wait_started = None
+                self._start_episode()
+            return
+        if self.preparing:
+            if monotonic() >= self.deadline:
+                self._fail('initialization timeout')
+            elif not self.pending_reset and self.environment.connected():
+                self.pending_reset = True
+                self.executor.create_task(self._prepare)
+            return
+        if monotonic() < self.deadline:
             return
         if self.canceling:
             self._fail('cancellation timeout, execution unknown')
@@ -136,6 +189,13 @@ class EpisodeManagerNode(Node):
         self.goal.cancel_goal_async()
 
     def _fail(self, reason):
-        self.manager.stop()
+        if self.environment is not None:
+            self.environment.stop()
+        if self.preparing:
+            state = self.manager.abort_initialization(reason)
+            logger.error('episode=%s from=S0 to=%s reason=%s', self.manager.episode_id,
+                         state.value, reason)
+        else:
+            self.manager.stop()
         logger.error('Episode batch stopped: %s', reason)
         self.completion.set_result(1)
