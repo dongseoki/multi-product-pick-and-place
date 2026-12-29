@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko" data-register="blueprint">
+<head>
+<title>MuJoCo v0가 ROS 2 런처에 연결됐다</title>
+<link rel="stylesheet" href="kit.css" data-ve-kit>
+<style>
+body { background-color: var(--bg); }
+.launch-figure { margin-block: var(--s-6); }
+.mini-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s-5); margin-block:var(--s-5); }
+.mini-grid article { border-top:1px solid var(--border-bright); padding-top:var(--s-3); }
+.mini-grid h3 { margin:0 0 var(--s-2); }
+.mini-grid p { margin:0; }
+@media (max-width:700px) { .mini-grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">WBS 1 · 단계 3 · 커밋 3ed3f53</p>
+<h1>한 번 실행하면 <span class="num">10회</span> 기록하고 MuJoCo는 계속 열린다</h1>
+<p class="lead">v0 장면, 7축 컨트롤러, 작업 서버와 회차 실행기를 <b>한 ROS 2 런처</b>에 연결했다.</p>
+<p class="meta">multi_ppp_launch.py · Jazzy · MuJoCo ros2_control</p>
+</header>
+
+<figure id="launch" class="launch-figure">
+<ve-flow label="런처가 MuJoCo 제어기, 작업 서버, 회차 실행기를 시작하고 회차 실행기는 Action으로 작업을 요청한다.">
+  <ve-node id="launch" at="1 2" sub="multi_ppp_launch.py" key>런처</ve-node>
+  <ve-node id="scene" at="2 1" sub="v0.xml + standby" data-ref="scene">MuJoCo</ve-node>
+  <ve-node id="controllers" at="3 1" sub="7축 위치 제어" data-ref="controllers">컨트롤러</ve-node>
+  <ve-node id="task" at="2 3" sub="Action 서버" data-ref="task">Task Manager</ve-node>
+  <ve-node id="episode" at="3 3" sub="기본 10회" data-ref="episode">Episode Manager</ve-node>
+  <ve-edge from="launch" to="scene" label="MJCF 로드" data-s="1"/>
+  <ve-edge from="scene" to="controllers" label="관절 연결" data-s="2"/>
+  <ve-edge from="launch" to="task" label="실행" data-s="3"/>
+  <ve-edge from="launch" to="episode" label="실행" data-s="3"/>
+  <ve-edge from="episode" to="task" label="ExecuteTask" hot data-s="4"/>
+</ve-flow>
+<figcaption><span class="fig-n"></span>런처가 네 실행 요소를 묶고 두 Manager는 Action으로 연결된다.</figcaption>
+</figure>
+
+<section>
+<div class="sec-head"><p class="ve-label caps">실행 결과</p><h2>회차가 끝나도 시뮬레이터와 서버는 남는다</h2></div>
+<div class="mini-grid">
+<article><h3>장면</h3><p>패키지 share에 v0 XML과 생성된 로봇 메시를 설치한다. standby 키프레임으로 시작한다.</p></article>
+<article><h3>제어</h3><p>7개 관절 상태를 `/joint_states`에서 확인했다. 위치 컨트롤러가 활성화된다.</p></article>
+<article><h3>수명</h3><p>기본 10회 뒤 Episode Manager만 종료한다. viewer와 Task Manager는 계속 대기한다.</p></article>
+</div>
+<figure>
+<ve-bars unit="항목" max="10" label="통과한 ROS 테스트 10건"><ve-bar value="10" hot>통과</ve-bar></ve-bars>
+<figcaption><span class="fig-n"></span>Manager 단위시험과 ROS 통합시험 10건이 통과했다.</figcaption>
+</figure>
+</section>
+
+<section class="sources" aria-label="Sources"><p class="ve-label caps">변경 파일</p><p><code>launch/multi_ppp_launch.py</code> · <code>config/controllers.yaml</code> · <code>config/v0.urdf.xacro</code> · 통합시험 · WBS</p></section>
+</main>
+</body>
+</html>

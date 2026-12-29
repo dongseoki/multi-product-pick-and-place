@@ -22,7 +22,7 @@ class EpisodeObservation:
     first_failure_reason: str | None = None
     first_failure_pair: tuple[str, str] | None = None
 
-
+# TODO
 # WBS 14에서 실제 관측 종료 후 수집한 값으로 교체한다.
 TEMPORARY_OBSERVATION = EpisodeObservation(
     t_start_s=2.0,
