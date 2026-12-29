@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "76d57ded-34ec-4d79-a2b6-2ca67536cee7",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.json",
+  "output": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+  "specification": {
+    "sha256": "a99a51224bcdff651bd53f74a2136c9a40b77e894318d82fc9cb8623e13f3936",
+    "bytes": 5115
+  },
+  "artifact": {
+    "sha256": "66c0190d1a9c7162ab51cbdb5bccfb38296aaaa3328623853cfa720038ac4462",
+    "bytes": 887416
+  }
+}

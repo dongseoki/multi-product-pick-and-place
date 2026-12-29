@@ -1,0 +1,424 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "skipped",
+  "type": "architecture",
+  "quality": "standard",
+  "startedAt": "2026-12-29T06:01:48.493Z",
+  "specification": {
+    "path": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.json",
+    "sha256": "a99a51224bcdff651bd53f74a2136c9a40b77e894318d82fc9cb8623e13f3936",
+    "bytes": 5115
+  },
+  "artifact": {
+    "path": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+    "sha256": "66c0190d1a9c7162ab51cbdb5bccfb38296aaaa3328623853cfa720038ac4462",
+    "bytes": 887416
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/home/dslee/.nvm/versions/node/v26.15.1/bin/node",
+        "/home/dslee/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.json",
+        "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+        "--quality",
+        "standard",
+        "--repo-root",
+        "/home/dslee/workspace/multi-product-pick-and-place",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "a99a51224bcdff651bd53f74a2136c9a40b77e894318d82fc9cb8623e13f3936",
+          "bytes": 5115
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "standard",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 384,
+      "command": [
+        "/home/dslee/.nvm/versions/node/v26.15.1/bin/node",
+        "/home/dslee/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.json",
+        "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+        "--quality",
+        "standard",
+        "--repo-root",
+        "/home/dslee/workspace/multi-product-pick-and-place",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "76d57ded-34ec-4d79-a2b6-2ca67536cee7",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.json",
+        "output": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+        "specification": {
+          "sha256": "a99a51224bcdff651bd53f74a2136c9a40b77e894318d82fc9cb8623e13f3936",
+          "bytes": 5115
+        },
+        "artifact": {
+          "sha256": "66c0190d1a9c7162ab51cbdb5bccfb38296aaaa3328623853cfa720038ac4462",
+          "bytes": 887416
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "standard",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "evidence": {
+          "verified": true,
+          "repository": "https://github.com/dongseoki/multi-product-pick-and-place",
+          "revision": "a9610da3bb53e707ec208ec416d93f9431f6c5da",
+          "references": 9,
+          "linkMode": "local-only"
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 161,
+      "command": [
+        "/home/dslee/.nvm/versions/node/v26.15.1/bin/node",
+        "/home/dslee/.agents/skills/archify/bin/archify.mjs",
+        "check",
+        "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+        "artifact": {
+          "sha256": "66c0190d1a9c7162ab51cbdb5bccfb38296aaaa3328623853cfa720038ac4462",
+          "bytes": 887416
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "standard",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 2,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 15,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 10,
+            "maxBends": 2,
+            "routesOverSuggestedBends": 0,
+            "maxStretch": 1,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 26,
+            "minInteriorSegmentPx": 180,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [
+              {
+                "left": {
+                  "from": "launch",
+                  "to": "tnode",
+                  "label": "프로세스 시작",
+                  "collectionIndex": 2,
+                  "artifactIndex": 3
+                },
+                "right": {
+                  "from": "episode",
+                  "to": "emnode",
+                  "label": "Python 진입",
+                  "collectionIndex": 3,
+                  "artifactIndex": 4
+                },
+                "point": [
+                  506,
+                  166
+                ]
+              },
+              {
+                "left": {
+                  "from": "launch",
+                  "to": "tnode",
+                  "label": "프로세스 시작",
+                  "collectionIndex": 2,
+                  "artifactIndex": 3
+                },
+                "right": {
+                  "from": "emnode",
+                  "to": "action",
+                  "label": "Goal·취소",
+                  "collectionIndex": 5,
+                  "artifactIndex": 6
+                },
+                "point": [
+                  646,
+                  166
+                ]
+              }
+            ],
+            "detours": []
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 26,
+            "emptyTopRatio": 0.045,
+            "occupiedTop": 26,
+            "viewBoxTop": 0,
+            "canvasHeight": 576,
+            "typicalNodeHeight": 76,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "recognized-declared-wide",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 1264,
+            "actualBudgetPx": 1264,
+            "actualReaderWidth": 1294,
+            "desiredReaderWidth": 1294,
+            "viewportCap": 1376,
+            "limit": "source-size",
+            "requestedTargetPx": 10,
+            "requestedTargetMet": true,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "node",
+              "id": "tm"
+            },
+            "minimumSourceTextPx": 10,
+            "minimumProjectedTextPx": 10,
+            "semanticTextCount": 28
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "76d57ded-34ec-4d79-a2b6-2ca67536cee7"
+      }
+    },
+    "browser-check": {
+      "status": "skipped",
+      "exitCode": 2,
+      "durationMs": 382,
+      "command": [
+        "/home/dslee/.nvm/versions/node/v26.15.1/bin/node",
+        "/home/dslee/.agents/skills/archify/bin/archify.mjs",
+        "browser-check",
+        "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "skipped",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "76d57ded-34ec-4d79-a2b6-2ca67536cee7",
+        "artifact": {
+          "path": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+          "sha256": "66c0190d1a9c7162ab51cbdb5bccfb38296aaaa3328623853cfa720038ac4462",
+          "bytes": 887416
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "unavailable",
+          "executable": null
+        },
+        "diagnostics": [
+          {
+            "code": "viewer/chrome-unavailable",
+            "severity": "warning",
+            "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+            "subject": {
+              "artifact": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html"
+            },
+            "evidence": {
+              "executable": null
+            },
+            "supportedFixes": [
+              "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+            ]
+          }
+        ],
+        "containment": {
+          "status": "skipped",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": []
+        },
+        "themeStates": {
+          "status": "skipped",
+          "viewports": []
+        },
+        "readability": {
+          "status": "skipped",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": []
+        },
+        "viewerChrome": {
+          "status": "skipped",
+          "viewports": []
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "architecture.browser-check.json",
+          "files": []
+        },
+        "error": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path."
+      }
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "viewer/chrome-unavailable",
+      "severity": "warning",
+      "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+      "subject": {
+        "artifact": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html"
+      },
+      "evidence": {
+        "executable": null
+      },
+      "supportedFixes": [
+        "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.finalize.json",
+    "summaryReceipt": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.finalize-summary.json",
+    "browserCheckReceipt": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "browser-check",
+  "finishedAt": "2026-12-29T06:01:49.505Z",
+  "durationMs": 1012,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.5.0",
+    "availableVersion": "3.5.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-29T06:01:36.661Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

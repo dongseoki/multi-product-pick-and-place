@@ -1,0 +1,71 @@
+{
+  "title": "회차 동작 및 상태 전이",
+  "type": "lifecycle",
+  "steps": [
+    {
+      "order": 1,
+      "name": "S0",
+      "detail": "STANDBY"
+    },
+    {
+      "order": 2,
+      "name": "S1",
+      "detail": "PRE_APPROACH"
+    },
+    {
+      "order": 3,
+      "name": "S2",
+      "detail": "APPROACH"
+    },
+    {
+      "order": 4,
+      "name": "S3",
+      "detail": "GRASP"
+    },
+    {
+      "order": 5,
+      "name": "S4",
+      "detail": "LIFT"
+    },
+    {
+      "order": 6,
+      "name": "S5",
+      "detail": "TRANSFER"
+    },
+    {
+      "order": 7,
+      "name": "S6",
+      "detail": "LOWER"
+    },
+    {
+      "order": 8,
+      "name": "S7",
+      "detail": "RELEASE"
+    },
+    {
+      "order": 9,
+      "name": "S8",
+      "detail": "RETRACT"
+    },
+    {
+      "order": 10,
+      "name": "S9",
+      "detail": "RETURN"
+    },
+    {
+      "order": 11,
+      "name": "S10",
+      "detail": "FINALIZE"
+    },
+    {
+      "order": 12,
+      "name": "회차 기록",
+      "detail": "임시 관측값으로 완료"
+    },
+    {
+      "order": 13,
+      "name": "S11–S13",
+      "detail": "문서 설계만, 현재 FSM 구현 확인 안 됨"
+    }
+  ]
+}

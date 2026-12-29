@@ -1,0 +1,41 @@
+{
+  "title": "Launch 실행 흐름",
+  "type": "workflow",
+  "steps": [
+    {
+      "order": 1,
+      "name": "시작",
+      "detail": "multi_ppp_launch.py"
+    },
+    {
+      "order": 2,
+      "name": "인자 해석",
+      "detail": "headless=false, episode_count=10"
+    },
+    {
+      "order": 3,
+      "name": "장면 구성",
+      "detail": "xacro v0.urdf.xacro + scenes/v0.xml"
+    },
+    {
+      "order": 4,
+      "name": "시뮬레이터",
+      "detail": "ros2_control_node + controller spawners"
+    },
+    {
+      "order": 5,
+      "name": "작업 서버",
+      "detail": "task_runner → /task_manager"
+    },
+    {
+      "order": 6,
+      "name": "회차 클라이언트",
+      "detail": "episode_runner → /episode_manager"
+    },
+    {
+      "order": 7,
+      "name": "종료",
+      "detail": "task server 유지, launch shutdown 조건"
+    }
+  ]
+}

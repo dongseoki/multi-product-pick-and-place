@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ROS 2 다품종 Pick and Place 구현 구조",
+    "locale": "ko",
+    "output": "architecture.html",
+    "quality_profile": "standard",
+    "repository": {
+      "url": "https://github.com/dongseoki/multi-product-pick-and-place",
+      "provider": "github",
+      "revision": "a9610da3bb53e707ec208ec416d93f9431f6c5da",
+      "link_mode": "local-only"
+    }
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "components": [
+    {
+      "id": "launch",
+      "type": "backend",
+      "icon": "terminal",
+      "label": "multi_ppp_launch.py",
+      "sublabel": "Launch 진입점",
+      "row": 0,
+      "col": 0,
+      "sources": [
+        {
+          "path": "src/multi_ppp_bringup/launch/multi_ppp_launch.py",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "id": "sim",
+      "type": "external",
+      "icon": "cloud",
+      "label": "MuJoCo ros2_control",
+      "sublabel": "설명·제어·spawner",
+      "row": 1,
+      "col": 0,
+      "sources": [
+        {
+          "path": "src/multi_ppp_bringup/launch/multi_ppp_launch.py",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "episode",
+      "type": "backend",
+      "icon": "bot",
+      "label": "episode_runner",
+      "sublabel": "회차 클라이언트 프로세스",
+      "row": 0,
+      "col": 1,
+      "sources": [
+        {
+          "path": "src/multi_ppp_application/multi_ppp_application/episode_runner.py",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "emnode",
+      "type": "backend",
+      "icon": "server",
+      "label": "EpisodeManagerNode",
+      "sublabel": "Action Client",
+      "row": 1,
+      "col": 1,
+      "sources": [
+        {
+          "path": "src/multi_ppp_application/multi_ppp_application/episode_manager_node.py",
+          "line": 17
+        }
+      ]
+    },
+    {
+      "id": "em",
+      "type": "backend",
+      "icon": "database",
+      "label": "EpisodeManager",
+      "sublabel": "회차 ID·기록·배치 정책",
+      "row": 2,
+      "col": 1,
+      "sources": [
+        {
+          "path": "src/multi_ppp_application/multi_ppp_application/episode_manager.py",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "id": "action",
+      "type": "messagebus",
+      "icon": "messagebus",
+      "label": "ExecuteTask",
+      "sublabel": "/execute_task Action",
+      "row": 0,
+      "col": 2,
+      "sources": [
+        {
+          "path": "src/multi_ppp_interfaces/action/ExecuteTask.action",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "tnode",
+      "type": "backend",
+      "icon": "server",
+      "label": "TaskManagerNode",
+      "sublabel": "Action Server·타이머",
+      "row": 1,
+      "col": 2,
+      "sources": [
+        {
+          "path": "src/multi_ppp_application/multi_ppp_application/task_manager_node.py",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "tm",
+      "type": "backend",
+      "icon": "sync",
+      "label": "TaskManager",
+      "sublabel": "S0–S10 임시 무조건 전이",
+      "row": 2,
+      "col": 2,
+      "sources": [
+        {
+          "path": "src/multi_ppp_application/multi_ppp_application/task_manager.py",
+          "line": 36
+        }
+      ]
+    },
+    {
+      "id": "future",
+      "type": "external",
+      "icon": "eye",
+      "label": "후속 설계 영역",
+      "sublabel": "Perception·Planner·검증·실환경",
+      "row": 1,
+      "col": 3,
+      "sources": [
+        {
+          "path": "docs/software.md",
+          "line": 45
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "ROS 2 application",
+      "wraps": [
+        "episode",
+        "emnode",
+        "em",
+        "tnode",
+        "tm"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "launch",
+      "to": "sim",
+      "label": "프로세스 시작"
+    },
+    {
+      "from": "launch",
+      "to": "episode",
+      "label": "프로세스 시작",
+      "variant": "emphasis"
+    },
+    {
+      "from": "launch",
+      "to": "tnode",
+      "label": "프로세스 시작"
+    },
+    {
+      "from": "episode",
+      "to": "emnode",
+      "label": "Python 진입"
+    },
+    {
+      "from": "emnode",
+      "to": "em",
+      "label": "회차 정책"
+    },
+    {
+      "from": "emnode",
+      "to": "action",
+      "label": "Goal·취소",
+      "variant": "emphasis"
+    },
+    {
+      "from": "action",
+      "to": "tnode",
+      "label": "Goal·Feedback·Result",
+      "variant": "emphasis"
+    },
+    {
+      "from": "tnode",
+      "to": "tm",
+      "label": "step()"
+    },
+    {
+      "from": "future",
+      "to": "tm",
+      "label": "문서 설계, 코드 연결 미확인",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "현재 구현 확인",
+      "items": [
+        "perception 기반 조건 판정은 FSM 전이에 연결되지 않음",
+        "EpisodeManagerNode는 TEMPORARY_OBSERVATION으로 결과를 기록",
+        "후속 설계 영역은 구현 노드로 해석하지 말 것"
+      ]
+    }
+  ]
+}

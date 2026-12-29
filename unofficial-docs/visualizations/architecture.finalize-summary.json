@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "skipped",
+  "type": "architecture",
+  "quality": "standard",
+  "specification": {
+    "path": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.json",
+    "sha256": "a99a51224bcdff651bd53f74a2136c9a40b77e894318d82fc9cb8623e13f3936",
+    "bytes": 5115
+  },
+  "artifact": {
+    "path": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html",
+    "sha256": "66c0190d1a9c7162ab51cbdb5bccfb38296aaaa3328623853cfa720038ac4462",
+    "bytes": 887416
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "skipped"
+  },
+  "failedStage": "browser-check",
+  "diagnostics": [
+    {
+      "code": "viewer/chrome-unavailable",
+      "severity": "warning",
+      "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+      "subject": {
+        "artifact": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.html"
+      },
+      "evidence": {
+        "executable": null
+      },
+      "supportedFixes": [
+        "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.finalize.json",
+    "summaryReceipt": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.finalize-summary.json",
+    "browserCheckReceipt": "/home/dslee/workspace/multi-product-pick-and-place/unofficial-docs/visualizations/architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.5.0",
+    "availableVersion": "3.5.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-29T06:01:36.661Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1012,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  }
+}
