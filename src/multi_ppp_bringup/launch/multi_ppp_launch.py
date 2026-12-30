@@ -1,4 +1,4 @@
-"""Launch the v0 MuJoCo scene, ROS 2 controllers, and episode workers."""
+"""v0 MuJoCo 장면, ROS 2 제어기와 회차 실행 프로그램을 함께 켠다."""
 
 from math import isfinite
 from pathlib import Path
@@ -14,9 +14,23 @@ from multi_ppp_application.layout_generator import prepare_scene
 
 
 def launch_setup(context: LaunchContext) -> list[Node]:
-    """Build nodes with installed scene and controller configuration paths."""
+    """입력한 설정으로 장면을 만들고 실행할 프로그램 목록을 준비한다.
+
+    Args:
+        context: `ros2 launch` 명령에 입력한 설정값이 담긴 객체.
+            예: `headless:=true`를 입력했다면 그 값이 들어 있다.
+
+    Returns:
+        실행할 ROS 2 노드(통신에 참여하는 프로그램 단위) 목록.
+        예: 시뮬레이터 쪽 4개와 작업·회차 실행기 2개, 모두 6개다.
+
+    Raises:
+        ValueError: 회차 간격이 음수이거나, 시뮬레이션 배속이 0 이하이거나, 시드·회차 번호·
+            배치표가 올바르지 않은 경우.
+        FileNotFoundError: 다시 쓸 배치표 파일이 없는 경우.
+    """
     share = Path(get_package_share_directory('multi_ppp_bringup'))
-    # MuJoCo 장면 파일: 월드, 환경, 물체와 로봇 배치를 정의합니다.
+    # 회차 수와 시간 설정을 읽고, 쓸 수 없는 값이면 아무것도 켜기 전에 멈춘다.
     first = int(LaunchConfiguration('start_episode_id').perform(context))
     count = int(LaunchConfiguration('episode_count').perform(context))
     interval = float(LaunchConfiguration('episode_interval_s').perform(context))
@@ -25,6 +39,7 @@ def launch_setup(context: LaunchContext) -> list[Node]:
     speed: float = float(LaunchConfiguration('sim_speed_factor').perform(context))
     if not isfinite(speed) or speed <= 0:
         raise ValueError('sim_speed_factor must be finite and positive')
+    # 회차별 물체 배치를 정하고 이번 실행에 쓸 MuJoCo 장면 파일을 만든다.
     run_dir = Path(launch_config.log_dir).resolve() / 'batch'
     scene = prepare_scene(
         share / 'scenes' / 'v0.xml', run_dir,
@@ -77,7 +92,17 @@ def launch_setup(context: LaunchContext) -> list[Node]:
 
 
 def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Node]:
-    """Start the v0 simulator and both ROS controllers."""
+    """시뮬레이터와 두 제어기를 켜는 노드 목록을 만든다.
+
+    Args:
+        share: `multi_ppp_bringup` 패키지의 설치 폴더.
+            예: `Path('install/multi_ppp_bringup/share/multi_ppp_bringup')`.
+        robot_description: 로봇의 링크와 관절 구조를 적은 설명.
+            예: `v0.urdf.xacro`를 처리해 얻은 XML 문자열.
+
+    Returns:
+        실행할 노드 목록. 예: 로봇 설명 발행기, 시뮬레이터와 제어기를 켜는 노드 2개로 모두 4개다.
+    """
     # 동일한 로봇 설명을 발행하고 제어 노드에 전달한다.
     controllers_file = share / 'config' / 'controllers.yaml'
     controller_parameters = ParameterFile(str(controllers_file), allow_substs=True)
@@ -120,7 +145,14 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
 
 
 def generate_launch_description() -> LaunchDescription:
-    """Keep MuJoCo alive after the temporary ten-episode batch ends."""
+    """`ros2 launch`가 받을 수 있는 설정과 실행할 일을 정한다.
+
+    모든 회차가 끝나도 MuJoCo 시뮬레이터는 계속 켜 둔다.
+
+    Returns:
+        설정 목록과 실행 내용을 담은 설명서.
+        예: 아무것도 입력하지 않으면 `episode_count`는 `10`, `seed`는 `42`다.
+    """
     return LaunchDescription([
         DeclareLaunchArgument(
             'headless', default_value='false',

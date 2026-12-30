@@ -22,11 +22,22 @@ using Capture = multi_ppp_interfaces::srv::CaptureScene;
 using Check = multi_ppp_interfaces::srv::CheckStandby;
 using Plugin = mujoco_ros2_control_plugins::MuJoCoROS2ControlPluginBase;
 
+/**
+ * 회차를 시작하기 전에 시뮬레이터가 올바른 대기 상태인지 확인하는 플러그인(시뮬레이터에 끼워 넣는 기능).
+ */
 class StandbyMonitor : public Plugin
 {
 public:
-  // 플러그인 초기화 시 모델 구조와 standby 키프레임의 정합성을 먼저 검증하고,
-  // 검증/스냅샷용 ROS 2 서비스를 등록한다. 전제가 하나라도 깨지면 로드를 실패시킨다.
+  /**
+   * 장면이 예상한 구조인지 확인하고 상태 확인·장면 복사 서비스를 연다.
+   *
+   * @param node 서비스를 열 때 사용할 ROS 2 노드(통신에 참여하는 프로그램 단위).
+   *   예: 시뮬레이터가 넘겨주는 노드.
+   * @param model 로봇과 물체의 구조가 담긴 MuJoCo 모델.
+   *   예: `v0.xml`을 읽은 모델이며, 움직이는 축의 명령이 7개다.
+   * @return 준비를 마쳤으면 `true`, 장면이 예상과 다르면 `false`.
+   *   예: `standby` 키프레임(장면의 한 순간을 저장한 값)이 없으면 `false`다.
+   */
   bool init(rclcpp::Node::SharedPtr node, const mjModel * model, mjData *) override
   {
     model_ = model;
@@ -86,8 +97,15 @@ public:
     return true;
   }
 
-  // ResetWorld로 키프레임이 복원된 직후(물리 재개 전) 호출된다.
-  // 리셋 세대를 올리고, 그 순간의 실제 물리 상태를 고정 복사해 이후 check()의 판정 근거로 삼는다.
+  /**
+   * 시뮬레이터가 초기화된 직후의 상태를 복사해 둔다.
+   *
+   * ResetWorld가 키프레임을 불러온 뒤, 물리 계산을 다시 시작하기 전에 호출된다.
+   * 복사한 값은 나중에 check()가 올바르게 초기화됐는지 판정할 때 쓴다.
+   *
+   * @param data 지금의 관절 각도·속도·물체 위치가 담긴 MuJoCo 상태.
+   *   예: `episode_1` 키프레임을 막 불러온 상태.
+   */
   void on_reset(mjData * data) override
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -117,8 +135,15 @@ public:
     first_step_ = Pending;
   }
 
-  // 매 물리 스텝 직전에 물리 스레드에서 호출된다.
-  // 가상 카메라용 스냅샷을 갱신하고, 리셋 직후 첫 스텝에 한해 낡은 제어 명령 유입을 차단한다.
+  /**
+   * 물리 계산을 한 스텝 진행하기 직전에 장면을 복사하고 제어 명령을 확인한다.
+   *
+   * 복사한 장면은 가상 카메라가 쓴다. 제어 명령은 초기화 뒤 첫 스텝에서만 확인하며,
+   * 이전 회차의 명령이 남아 있으면 대기 명령으로 바꿔 로봇이 갑자기 움직이지 않게 한다.
+   *
+   * @param data 지금의 물리 상태와 제어 명령이 담긴 MuJoCo 상태. 대기 명령으로 바꿀 때 직접 고친다.
+   *   예: `data->ctrl`에는 7축의 목표 각도(rad)가 들어 있다.
+   */
   void pre_step(mjData * data) override
   {
     // 1. 카메라 서비스 응답을 기다리느라 물리 스레드가 멈추지 않도록 try_to_lock을 사용한다.
@@ -150,6 +175,9 @@ public:
     }
   }
 
+  /**
+   * 시뮬레이터가 끝날 때 두 서비스를 닫는다.
+   */
   void cleanup() override
   {
     camera_.reset();
@@ -157,7 +185,15 @@ public:
   }
 
 private:
-  // 두 배열의 모든 원소가 수치 허용 오차(1e-9) 이내로 일치하는지 비교한다.
+  /**
+   * 두 숫자 목록이 같은지 비교한다. 각 값의 차이가 1e-9 이하이면 같다고 본다.
+   *
+   * @param actual 확인할 값들. 예: 상자 위치 `{0.0646, 0.2178, -0.012}`(m, 반올림한 값).
+   * @param expected 비교할 값들이 시작되는 주소. `actual`의 개수만큼 읽는다.
+   *   예: 키프레임에 저장된 상자 위치의 주소.
+   * @return 모든 값이 같으면 `true`, 하나라도 다르면 `false`.
+   *   예: 상자가 x 방향으로 1 mm만 벗어나도 `false`다.
+   */
   template<typename Values>
   static bool matches(const Values & actual, const mjtNum * expected)
   {
@@ -165,7 +201,14 @@ private:
       [](double a, double b) {return std::abs(a - b) <= 1e-9;});
   }
 
-  // /simulation/check_standby 요청에 대해 리셋 직후 상태가 요청 키프레임과 일치하는지 판정한다.
+  /**
+   * 초기화된 장면이 요청한 키프레임과 같은지 판정해 응답에 적는다.
+   *
+   * @param name 비교할 키프레임 이름. 예: `"episode_1"`.
+   *   빈 문자열이면 초기화 횟수와 MuJoCo 버전만 알려 준다.
+   * @param result 판정 결과를 적을 응답.
+   *   예: 모두 맞으면 `ready`가 `true`이고, 아니면 `reason`에 원인을 적는다.
+   */
   void check(const std::string & name, Check::Response & result)
   {
     std::lock_guard<std::mutex> lock(mutex_);
