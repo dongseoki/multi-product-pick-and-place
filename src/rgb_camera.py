@@ -2,27 +2,32 @@
 
 import logging
 from dataclasses import dataclass
+from typing import Self
 
 import cv2
 import mujoco as mj
 import numpy as np
 
-logger = logging.getLogger(__name__)
-CAMERAS = ("pickup_view", "packing_view", "wrist_view")
+logger: logging.Logger = logging.getLogger(__name__)
+CAMERAS: tuple[str, ...] = ("pickup_view", "packing_view", "wrist_view")
+# v0 로봇의 회전 관절 수. 팔 6개와 그리퍼 6개를 더한 값이다.
+ROBOT_JOINT_COUNT: int = 12
 
 
-def robot_joint_ids(model):
-    """v0 모델에서 팔과 그리퍼의 회전 관절을 모델 순서대로 찾는다.
+def robot_joint_ids(model: mj.MjModel) -> np.ndarray:
+    """로봇의 팔과 그리퍼에 있는 회전 관절 12개의 번호를 찾는다.
 
     Args:
-        model: 로봇 베이스인 g_base를 포함하는 MuJoCo 모델(MjModel).
+        model: 로봇이 들어 있는 v0 장면의 MuJoCo 모델.
+            예: `mj.MjModel.from_xml_path("scenes/v0.xml")`.
 
     Returns:
-        관절 ID 12개를 담은 정수 배열. 각 ID로 jnt_qposadr와 jnt_dofadr를
-        조회하면 각각 위치와 속도를 읽을 인덱스를 얻는다.
+        관절 번호 12개를 작은 수부터 담은 배열. 이 번호로 관절의 각도와 속도가 저장된
+        위치를 찾는다. 예: v0 장면은 `[0, 1, 2, ..., 11]`이다.
 
     Raises:
-        ValueError: 베이스 아래 관절이 12개가 아니거나 회전 관절 외의 관절이 있는 경우.
+        ValueError: 로봇의 관절이 12개가 아니거나 회전하지 않는 관절이 섞여 있는 경우.
+        KeyError: 모델에 로봇의 바닥 부품 `g_base`가 없는 경우.
 
     함수 상세 설명:
         촬영과 손목 자세 복원에서 같은 순서로 관절을 다룰 때 사용한다.
@@ -44,7 +49,7 @@ def robot_joint_ids(model):
     """
     roots = model.body_rootid[model.jnt_bodyid]
     ids = np.flatnonzero(roots == model.body("g_base").id)
-    if len(ids) != 12 or not np.all(model.jnt_type[ids] == mj.mjtJoint.mjJNT_HINGE):
+    if len(ids) != ROBOT_JOINT_COUNT or not np.all(model.jnt_type[ids] == mj.mjtJoint.mjJNT_HINGE):
         raise ValueError("v0 requires 12 robot hinges")
     return ids
 
@@ -85,12 +90,12 @@ class Frame:
     time_s: float
     joints: JointSample | None = None
 
-    def to_bgr(self):
-        """OpenCV에서 BGR 순서를 기대하는 함수에 쓸 영상으로 변환한다.
+    def to_bgr(self) -> np.ndarray:
+        """빨강과 파랑의 순서를 바꿔 OpenCV가 기대하는 색 순서의 영상을 만든다.
 
         Returns:
-            원본과 크기와 자료형이 같은 새 배열. 예를 들어 빨간색 픽셀
-            [255, 0, 0]은 [0, 0, 255]가 된다. 원본 RGB 배열은 유지된다.
+            크기가 같은 새 영상. 원본은 바뀌지 않는다.
+            예: 빨간 픽셀 `[255, 0, 0]`은 `[0, 0, 255]`가 된다.
 
         함수 상세 설명:
             cv2.imwrite("frame.png", frame.to_bgr())처럼 BGR 입력을 받는
@@ -109,18 +114,18 @@ class Frame:
         """
         return cv2.cvtColor(self.rgb, cv2.COLOR_RGB2BGR)
 
-    def is_valid_for(self, episode_id, now_s, max_age_s):
-        """영상 형식, 카메라 이름, 회차, 촬영 시각과 관절 표본을 검사한다.
+    def is_valid_for(self, episode_id: int, now_s: float, max_age_s: float) -> bool:
+        """이 영상을 지금 회차의 로봇 동작에 써도 되는지 확인한다.
 
         Args:
-            episode_id: 현재 실험 회차 번호. 프레임의 회차와 같아야 한다.
-            now_s: 검사 시점의 시뮬레이션 시각(초).
-            max_age_s: 촬영 후 허용할 최대 경과 시간(초). 예를 들어 0.02는 20 ms다.
+            episode_id: 지금 진행 중인 회차 번호. 예: `7`.
+            now_s: 지금의 시뮬레이션 시각(초). 예: `1.26`.
+            max_age_s: 찍은 뒤 지나도 되는 가장 긴 시간(초). 예: `0.02`는 20 ms다.
 
         Returns:
-            같은 회차의 정상 RGB 영상이고 경과 시간이 0 이상 max_age_s 이하이면
-            True를 반환한다. 관절 표본이 있으면 촬영 시각이 일치하고 각도와 각속도가
-            각각 유한한 값 12개여야 한다. 손목 영상에 표본이 없으면 False다.
+            써도 되면 `True`, 아니면 `False`. 영상 형식과 카메라 이름이 맞고, 같은 회차에서
+            찍었으며, 너무 오래되지 않아야 한다. 손목 영상에는 같은 순간의 관절 기록도 있어야 한다.
+            예: 7회차의 1.25초에 찍은 영상을 위의 예시 값으로 확인하면 `True`다.
 
         함수 상세 설명:
             인식 결과를 현재 회차의 로봇 동작에 사용하기 전에 검사한다.
@@ -138,34 +143,8 @@ class Frame:
                 MuJoCo 시뮬레이션 시각과 상태 배열
                 https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjdata
         """
-        if (
-            not isinstance(self.rgb, np.ndarray)
-            or self.rgb.dtype != np.uint8
-            or self.rgb.ndim != 3
-            or self.rgb.shape[2] != 3
-            or not self.rgb.size
-        ):
-            reason = "invalid_rgb"
-        elif self.camera_id not in CAMERAS:
-            reason = "unknown_camera"
-        elif self.episode_id != episode_id:
-            reason = "episode_mismatch"
-        elif not np.isfinite(max_age_s) or max_age_s < 0:
-            reason = "invalid_max_age"
-        elif not 0 <= now_s - self.time_s <= max_age_s:
-            reason = "frame_expired" if now_s - self.time_s > max_age_s else "invalid_timestamp"
-        elif self.joints is None:
-            if self.camera_id != "wrist_view":
-                return True
-            reason = "joints_missing"
-        elif self.joints.time_s != self.time_s:
-            reason = "joint_time_mismatch"
-        elif not all(
-            a.shape == (12,) and np.isfinite(a).all()
-            for a in (self.joints.position, self.joints.velocity)
-        ):
-            reason = "invalid_joints"
-        else:
+        reason = self._rejection_reason(episode_id, now_s, max_age_s)
+        if reason is None:
             return True
         logger.debug(
             "event=frame_rejected episode=%s camera=%s reason=%s frame_episode=%s "
@@ -173,6 +152,53 @@ class Frame:
             episode_id, self.camera_id, reason, self.episode_id, self.time_s, now_s, max_age_s,
         )
         return False
+
+    def _rejection_reason(self, episode_id: int, now_s: float, max_age_s: float) -> str | None:
+        """이 영상을 쓰면 안 되는 이유를 찾는다.
+
+        Args:
+            episode_id: 지금 진행 중인 회차 번호. 예: `7`.
+            now_s: 지금의 시뮬레이션 시각(초). 예: `1.26`.
+            max_age_s: 찍은 뒤 지나도 되는 가장 긴 시간(초). 예: `0.02`는 20 ms다.
+
+        Returns:
+            쓸 수 없는 이유를 나타내는 짧은 이름. 써도 되면 `None`.
+            예: 6회차에 찍은 영상을 7회차에 쓰려고 하면 `"episode_mismatch"`다.
+        """
+        if (
+            not isinstance(self.rgb, np.ndarray)
+            or self.rgb.dtype != np.uint8
+            or self.rgb.ndim != 3
+            or self.rgb.shape[2] != 3
+            or not self.rgb.size
+        ):
+            return "invalid_rgb"
+        if self.camera_id not in CAMERAS:
+            return "unknown_camera"
+        if self.episode_id != episode_id:
+            return "episode_mismatch"
+        if not np.isfinite(max_age_s) or max_age_s < 0:
+            return "invalid_max_age"
+        if not 0 <= now_s - self.time_s <= max_age_s:
+            return "frame_expired" if now_s - self.time_s > max_age_s else "invalid_timestamp"
+        return self._joint_rejection_reason()
+
+    def _joint_rejection_reason(self) -> str | None:
+        """함께 저장한 관절 기록에 문제가 있으면 그 이유를 찾는다.
+
+        Returns:
+            문제를 나타내는 짧은 이름. 문제가 없으면 `None`.
+            예: 손목 카메라로 찍었는데 관절 기록이 없으면 `"joints_missing"`이다.
+            고정 카메라는 관절 기록이 없어도 `None`이다.
+        """
+        if self.joints is None:
+            return "joints_missing" if self.camera_id == "wrist_view" else None
+        if self.joints.time_s != self.time_s:
+            return "joint_time_mismatch"
+        samples = (self.joints.position, self.joints.velocity)
+        if not all(a.shape == (ROBOT_JOINT_COUNT,) and np.isfinite(a).all() for a in samples):
+            return "invalid_joints"
+        return None
 
 
 class Camera:
@@ -186,23 +212,27 @@ class Camera:
             # frame.rgb.shape == (720, 1280, 3)
     """
 
-    def __init__(self, model, data, episode_id, width=1920, height=1080):
-        """작업용 렌더러와 촬영 시점의 상태를 복사할 공간을 준비한다.
+    def __init__(
+        self, model: mj.MjModel, data: mj.MjData, episode_id: int,
+        width: int = 1920, height: int = 1080,
+    ) -> None:
+        """카메라로 영상을 찍을 준비를 한다.
 
         Args:
-            model: v0 장면과 카메라를 정의한 MjModel.
-            data: 촬영할 때마다 현재 시각과 관절 상태를 읽을 MjData.
-            episode_id: 이 인스턴스에서 촬영한 모든 영상에 기록할 회차 번호.
-            width: 영상 너비(px). 기본값은 1920이다.
-            height: 영상 높이(px). 기본값은 1080이다.
+            model: 카메라가 있는 v0 장면의 MuJoCo 모델.
+                예: `mj.MjModel.from_xml_path("scenes/v0.xml")`.
+            data: 찍을 순간의 시각과 관절 상태를 읽을 시뮬레이션 상태. 예: `mj.MjData(model)`.
+            episode_id: 찍은 영상에 적을 회차 번호. 예: `7`.
+            width: 영상의 가로 픽셀 수. 예: `1920`.
+            height: 영상의 세로 픽셀 수. 예: `1080`.
 
-        Returns:
-            None. 초기화한 인스턴스는 with 문에서 사용한다.
+        Raises:
+            ValueError: 로봇의 관절 구성이 v0와 다르거나 영상이 모델이 허용하는 크기보다 큰 경우.
 
         함수 상세 설명:
             회차 시작 시 Camera(model, data, episode_id=7)로 준비한 뒤
-            여러 번 촬영해도 렌더러와 복사용 MjData를 재사용한다. q와 v에는
-            각각 관절각과 각속도를 읽을 인덱스를 저장한다.
+            여러 번 촬영해도 렌더러와 복사용 MjData를 재사용한다. qpos_indices와
+            dof_indices에는 각각 관절각과 각속도를 읽을 인덱스를 저장한다.
 
             MjvOption은 렌더링할 요소를 선택한다. 모든 site와 5번 그룹의
             geom을 숨겨 검증용 표시가 색상 검출에 섞이지 않게 한다.
@@ -212,28 +242,32 @@ class Camera:
                 MuJoCo 시각화 그룹 설정
                 https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjvoption
         """
-        self.model = model
-        self.data = data
-        self.episode_id = episode_id
-        ids = robot_joint_ids(model)
-        self.q = model.jnt_qposadr[ids]
-        self.v = model.jnt_dofadr[ids]
-        self.snapshot = mj.MjData(model)
-        self.options = mj.MjvOption()
+        self.model: mj.MjModel = model
+        self.data: mj.MjData = data
+        self.episode_id: int = episode_id
+
+        # 관절각과 각속도를 읽을 위치를 찾고, 촬영 순간을 복사할 공간을 만든다.
+        joint_ids = robot_joint_ids(model)
+        self.qpos_indices: np.ndarray = model.jnt_qposadr[joint_ids]
+        self.dof_indices: np.ndarray = model.jnt_dofadr[joint_ids]
+        self.snapshot: mj.MjData = mj.MjData(model)
+
+        # 작업 영상에 검증용 표시가 찍히지 않도록 숨긴다.
+        self.options: mj.MjvOption = mj.MjvOption()
         self.options.sitegroup[:] = 0
         self.options.geomgroup[5] = 0
-        self.renderer = mj.Renderer(model, width=width, height=height)
+        self.renderer: mj.Renderer = mj.Renderer(model, width=width, height=height)
         self._seen: set[str] = set()
         logger.info(
             "event=camera_initialized episode=%s width_px=%d height_px=%d",
             episode_id, width, height,
         )
 
-    def __enter__(self):
-        """with 블록에서 사용할 카메라를 반환한다.
+    def __enter__(self) -> Self:
+        """`with` 문에서 쓸 카메라를 돌려준다.
 
         Returns:
-            as 변수에 바인딩할 Camera 인스턴스 자신.
+            이 카메라 자신. 예: `with Camera(model, data, episode_id=7) as camera:`의 `camera`다.
 
         함수 상세 설명:
             with Camera(model, data, episode_id=7) as camera: 구문에서
@@ -246,15 +280,12 @@ class Camera:
         """
         return self
 
-    def __exit__(self, *args):
-        """with 블록을 벗어날 때 렌더러 자원을 해제한다.
+    def __exit__(self, *args: object) -> None:
+        """`with` 문이 끝나면 그림을 그리는 데 쓴 자원을 정리한다.
 
         Args:
-            *args: Python이 전달하는 예외 유형, 예외 객체, 추적 정보.
-                정상 종료 시 세 값은 모두 None이다.
-
-        Returns:
-            None. 블록 안에서 발생한 예외는 호출자에게 전달된다.
+            *args: 도중에 오류가 났을 때 Python이 넘겨주는 오류 정보 3개.
+                예: 정상적으로 끝나면 `(None, None, None)`이다.
 
         함수 상세 설명:
             with 블록을 정상적으로 끝내거나 촬영 중 예외로 빠져나올 때
@@ -268,18 +299,18 @@ class Camera:
         self.renderer.close()
 
     def capture(self, camera_id: str) -> Frame:
-        """현재 장면을 복사해 화면에 덧붙인 표시를 뺀 RGB 영상 한 장을 촬영한다.
+        """지금 장면을 지정한 카메라로 찍는다.
 
         Args:
-            camera_id: 투입부 'pickup_view', 배치부 'packing_view',
-                손목 'wrist_view' 중 하나.
+            camera_id: 카메라의 이름. 예: `"pickup_view"`는 병을 집는 쪽, `"packing_view"`는 박스 쪽,
+                `"wrist_view"`는 손목에 달린 카메라다.
 
         Returns:
-            RGB 배열, 카메라 이름, 회차 번호, 촬영 시각(초)과 같은 시각의
-            관절 각도(rad) 및 각속도(rad/s)를 담은 Frame.
+            영상과 함께 카메라 이름, 회차, 찍은 시각, 그 순간의 관절 상태를 담은 `Frame`.
+            예: 1920×1080으로 준비했다면 `frame.rgb.shape`은 `(1080, 1920, 3)`이다.
 
         Raises:
-            ValueError: 지원하지 않는 카메라 이름을 지정한 경우.
+            ValueError: 없는 카메라의 이름을 지정한 경우.
 
         함수 상세 설명:
             물리 스텝 사이에 frame = camera.capture("wrist_view")처럼
@@ -315,7 +346,7 @@ class Camera:
         snap.mocap_quat[:] = self.data.mocap_quat
         mj.mj_forward(self.model, snap)
         self.renderer.update_scene(snap, camera=camera_id, scene_option=self.options)
-        joints = JointSample(snap.time, snap.qpos[self.q], snap.qvel[self.v])
+        joints = JointSample(snap.time, snap.qpos[self.qpos_indices], snap.qvel[self.dof_indices])
         frame = Frame(
             self.renderer.render(), camera_id, self.episode_id, snap.time, joints
         )

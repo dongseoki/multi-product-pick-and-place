@@ -1,6 +1,7 @@
 """v0 핀홀 카메라. 베이스 좌표는 월드와 일치하며 길이 단위는 m다."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import mujoco as mj
@@ -8,7 +9,10 @@ import numpy as np
 
 from .rgb_camera import CAMERAS, Frame, robot_joint_ids
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
+
+# 광선이 평면과 이보다 평행에 가까우면 만나는 점을 믿을 수 없다.
+MIN_RAY_SLOPE: float = 1e-9
 
 
 class InvalidFrameError(ValueError):
@@ -37,19 +41,20 @@ class View:
     origin: np.ndarray
     rotation: np.ndarray  # OpenCV 카메라 축을 베이스 축으로 변환
 
-    def project(self, point):
-        """베이스 기준의 공간 점이 영상에서 보일 픽셀 위치를 계산한다.
+    def project(self, point: np.ndarray) -> np.ndarray:
+        """공간에 있는 점이 영상의 어느 픽셀에 보일지 구한다.
 
         Args:
-            point: 베이스 기준 (x, y, z) 좌표(m). 예를 들어 배치부 광축 아래
-                칸 바닥 높이의 점은 [0.06984411, 0.21046622, -0.007]이다.
+            point: 로봇 바닥의 가운데를 원점으로 잰 점의 `[x, y, z]` 위치(m).
+                예: `np.array([0.06984411, 0.21046622, -0.007])`은 배치부 카메라 바로 아래의
+                칸 바닥 높이에 있는 점이다.
 
         Returns:
-            [u, v] 순서의 실수 배열(px). 위 예시는 1920×1080 영상에서
-            [959.5, 539.5]가 된다. 화면 밖 좌표도 그대로 반환한다.
+            왼쪽 위에서 잰 `[가로 u, 세로 v]` 픽셀 위치. 화면 밖이어도 그대로 돌려준다.
+            예: 위의 예시 점은 1920×1080 영상의 한가운데인 `[959.5, 539.5]`에 보인다.
 
         Raises:
-            ValueError: 점이 카메라 전방에 없거나 투영 계산값이 유한하지 않은 경우.
+            ValueError: 점이 카메라의 뒤쪽에 있거나 위치를 계산할 수 없는 경우.
 
         함수 상세 설명:
             배치 후보의 중심을 영상에 표시하거나 그 주변의 색을 검사할 때 쓴다.
@@ -76,22 +81,23 @@ class View:
             raise ValueError("point outside camera half-space")
         return uvw[:2] / uvw[2]
 
-    def unproject_to_z_plane(self, pixel, z_m):
-        """광학 중심에서 픽셀을 지나는 직선이 지정한 수평면과 만나는 점을 구한다.
+    def unproject_to_z_plane(self, pixel: Sequence[float] | np.ndarray, z_m: float) -> np.ndarray:
+        """영상의 픽셀 하나가 실제로 어느 위치인지, 그 점의 높이를 알 때 구한다.
+
+        영상만으로는 점이 얼마나 멀리 있는지 알 수 없다. 높이를 정해 주면 카메라에서 픽셀
+        방향으로 뻗은 직선이 그 높이의 평면과 만나는 점을 찾을 수 있다.
 
         Args:
-            pixel: 원본 영상의 (u, v) 좌표(px). 예를 들어 1920×1080 영상의
-                중앙은 (959.5, 539.5)다. 배열을 읽을 때의 순서는 rgb[v, u]다.
-            z_m: 관찰한 특징점이 놓인 수평면의 베이스 기준 높이(m).
-                v0 칸 바닥은 -0.007 m로 베이스 원점보다 7 mm 낮다.
+            pixel: 영상 왼쪽 위에서 잰 `(가로 u, 세로 v)` 픽셀 위치.
+                예: `(959.5, 539.5)`는 1920×1080 영상의 한가운데다.
+            z_m: 찾으려는 점의 높이(m). 로봇 바닥이 0이다. 예: `-0.007`은 v0 칸 바닥의 높이다.
 
         Returns:
-            베이스 기준 [x, y, z] 좌표 배열(m). 배치부 영상 중앙과 칸 바닥
-            높이를 사용하면 약 [0.06984411, 0.21046622, -0.007]이다.
+            로봇 바닥의 가운데를 원점으로 잰 `[x, y, z]` 위치(m).
+            예: 배치부 카메라에서 위의 예시 값을 넣으면 약 `[0.0698, 0.2105, -0.007]`이다.
 
         Raises:
-            ValueError: 광선이 평면과 거의 평행하거나 카메라 앞쪽에 유한한
-                교점이 없는 경우.
+            ValueError: 직선이 평면과 거의 나란하거나 카메라 앞쪽에서 만나지 않는 경우.
 
         함수 상세 설명:
             병뚜껑 윗면의 높이 z_cap(m)를 알면 윤곽의 각 픽셀을
@@ -118,7 +124,7 @@ class View:
                 https://numpy.org/doc/stable/reference/generated/numpy.linalg.solve.html
         """
         ray = self.rotation @ np.linalg.solve(self.intrinsic, [*pixel, 1.0])
-        if abs(ray[2]) < 1e-9:
+        if abs(ray[2]) < MIN_RAY_SLOPE:
             raise ValueError("ray parallel to plane")
         scale = (z_m - self.origin[2]) / ray[2]
         if not np.isfinite(scale) or scale <= 0:
@@ -139,18 +145,16 @@ class Calibration:
         xyz_m = view.unproject_to_z_plane((959.5, 539.5), z_m=-0.007)
     """
 
-    def __init__(self, model):
-        """고정 카메라의 베이스 기준 자세와 손목 카메라의 장착 자세를 저장한다.
+    def __init__(self, model: mj.MjModel) -> None:
+        """카메라 세 대가 어디에 어떤 방향으로 달려 있는지 계산해 둔다.
 
         Args:
-            model: 카메라 위치(m), 방향과 로봇 관절 구조를 정의한 v0 MjModel.
-
-        Returns:
-            None. 계산 결과는 이후 view_for_frame 호출에서 재사용한다.
+            model: 카메라와 로봇이 있는 v0 장면의 MuJoCo 모델.
+                예: `mj.MjModel.from_xml_path("scenes/v0.xml")`.
 
         Raises:
-            ValueError: v0 관절 구성이 맞지 않거나 손목 카메라가 gripper_base에
-                장착되어 있지 않은 경우.
+            ValueError: 로봇의 관절 구성이 v0와 다르거나 손목 카메라가 그리퍼에 달려 있지 않은 경우.
+            KeyError: 모델에 필요한 카메라나 로봇 부품이 없는 경우.
 
         함수 상세 설명:
             장면을 불러온 뒤 calibration = Calibration(model)로 한 번 준비한다.
@@ -172,11 +176,12 @@ class Calibration:
                 OpenCV 카메라 좌표계
                 https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
         """
-        self._model = model
-        self._fk = mj.MjData(model)
-        self._q = model.jnt_qposadr[robot_joint_ids(model)]
-        mj.mj_kinematics(model, self._fk)
-        self._mounts = {}
+        self._model: mj.MjModel = model
+        # 촬영 순간의 손목 자세를 다시 계산할 때 쓰는 별도의 상태다.
+        self._kinematics: mj.MjData = mj.MjData(model)
+        self._qpos_indices: np.ndarray = model.jnt_qposadr[robot_joint_ids(model)]
+        mj.mj_kinematics(model, self._kinematics)
+        self._mounts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for name in CAMERAS:
             cam = model.camera(name)
             matrix = np.empty(9)
@@ -191,18 +196,21 @@ class Calibration:
                 mount = self._to_base(cam.bodyid[0], cam.pos, rotation)
             self._mounts[name] = mount
 
-    def _to_base(self, body_id, offset, rotation):
-        """카메라가 장착된 부품의 현재 자세로 카메라 좌표계를 베이스에 맞춘다.
+    def _to_base(
+        self, body_id: int, offset: np.ndarray, rotation: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """부품에 붙은 카메라의 위치와 방향을 로봇 바닥 기준으로 바꾼다.
 
         Args:
-            body_id: 카메라를 지지하는 MuJoCo 바디의 정수 ID.
-            offset: 부품 원점에서 광학 중심까지의 부품 기준 변위 벡터(m).
-                손목 카메라의 예시는 [0, 0.016, 0.112]다.
-            rotation: 카메라의 방향 벡터를 부품 기준으로 변환하는 3×3 회전행렬.
+            body_id: 카메라가 붙은 부품의 번호. 예: `model.body("gripper_base").id`는 그리퍼다.
+            offset: 부품의 원점에서 카메라까지의 `[x, y, z]` 거리(m).
+                예: 손목 카메라는 `np.array([0, 0.016, 0.112])`다.
+            rotation: 카메라의 방향을 부품 기준의 방향으로 바꾸는 3×3 회전 행렬.
+                예: `np.diag([1.0, -1.0, -1.0])`은 똑바로 아래를 보는 카메라다.
 
         Returns:
-            베이스 기준 광학 중심 배열(m)과 카메라에서 베이스로 방향을 변환하는
-            3×3 회전행렬을 순서대로 담은 튜플.
+            `(카메라의 위치 [x, y, z] m, 카메라의 방향을 나타내는 3×3 회전 행렬)`.
+            예: 배치부 카메라의 위치는 약 `[0.0698, 0.2105, 0.738]`이다.
 
         함수 상세 설명:
             손목이 회전하면 장착 위치의 변위도 함께 회전한다. view_for_frame에서
@@ -222,30 +230,29 @@ class Calibration:
                 MuJoCo 바디의 전역 위치와 자세
                 https://mujoco.readthedocs.io/en/stable/APIreference/APItypes.html#mjdata
         """
-        body = self._fk.body(int(body_id))
+        body = self._kinematics.body(int(body_id))
         axes = body.xmat.reshape(3, 3)
         return body.xpos + axes @ offset, axes @ rotation
 
-    def view_for_frame(self, frame: Frame, *, episode_id, now_s, max_age_s) -> View:
-        """촬영 시점의 카메라 자세와 영상 해상도에 맞는 변환 정보를 만든다.
-
-        MuJoCo의 수직 화각(fovy)은 도(°) 단위다. 예를 들어 투입부의 41°를
-        약 0.716 rad로 바꾼 뒤 영상 높이로 초점거리(px)를 계산한다.
+    def view_for_frame(
+        self, frame: Frame, *, episode_id: int, now_s: float, max_age_s: float,
+    ) -> View:
+        """영상을 찍은 순간의 카메라 위치와 방향을 구해 픽셀을 실제 위치로 바꿀 준비를 한다.
 
         Args:
-            frame: 원본 RGB 영상과 촬영 정보를 담은 Frame. 손목 영상에는
-                같은 시각의 관절 각도(rad)와 각속도(rad/s)가 필요하다.
-            episode_id: 이전 회차의 영상을 걸러내기 위한 현재 회차 번호.
-            now_s: 유효성을 검사할 현재 시뮬레이션 시각(초).
-            max_age_s: 허용할 최대 영상 나이(초). 예를 들어 0.02는 20 ms다.
+            frame: 찍은 영상과 그 순간의 기록. 예: `camera.capture("wrist_view")`의 반환값.
+            episode_id: 지금 진행 중인 회차 번호. 예: `7`.
+            now_s: 지금의 시뮬레이션 시각(초). 예: `1.26`.
+            max_age_s: 찍은 뒤 지나도 되는 가장 긴 시간(초). 예: `0.02`는 20 ms다.
 
         Returns:
-            이 프레임의 내부 행렬, 베이스 기준 광학 중심과 회전행렬을 담은 View.
-            project로 공간 점을 픽셀로, unproject_to_z_plane으로 픽셀을 수평면 위 점으로 바꾼다.
+            이 영상 한 장에 맞는 `View`. `project`로 실제 위치를 픽셀로, `unproject_to_z_plane`으로
+            픽셀을 실제 위치로 바꾼다.
+            예: 1920×1080 배치부 영상이면 `view.intrinsic[0, 0]`(초점거리)은 약 `1444.3`픽셀이다.
 
         Raises:
-            ValueError: 영상 형식, 카메라 이름, 회차, 시각 또는 관절 표본이
-                Frame.is_valid_for 검사를 통과하지 못한 경우.
+            InvalidFrameError: 영상이 다른 회차의 것이거나, 오래됐거나, 형식이 잘못된 경우.
+                `ValueError`의 한 종류다.
 
         함수 상세 설명:
             검출한 픽셀을 변환하기 전에 프레임마다 호출한다. 예를 들어
@@ -279,18 +286,23 @@ class Calibration:
         name = frame.camera_id
         origin, rotation = self._mounts[name]
         if name == "wrist_view":
-            self._fk.qpos[self._q] = frame.joints.position
-            mj.mj_kinematics(self._model, self._fk)
+            # 손목 카메라는 팔을 따라 움직이므로 촬영 순간의 관절각으로 자세를 복원한다.
+            self._kinematics.qpos[self._qpos_indices] = frame.joints.position
+            mj.mj_kinematics(self._model, self._kinematics)
             origin, rotation = self._to_base(
                 self._model.body("gripper_base").id, origin, rotation
             )
-        h, w = frame.rgb.shape[:2]
-        fovy = np.deg2rad(self._model.camera(name).fovy[0])
-        f = 0.5 * h / np.tan(0.5 * fovy)
-        k = np.array([[f, 0, (w - 1) / 2], [0, f, (h - 1) / 2], [0, 0, 1]])
+
+        # 영상의 높이와 세로 시야각으로 초점거리를 구해 내부 행렬을 만든다.
+        height_px, width_px = frame.rgb.shape[:2]
+        fovy_rad = np.deg2rad(self._model.camera(name).fovy[0])
+        focal_px = 0.5 * height_px / np.tan(0.5 * fovy_rad)
+        intrinsic = np.array([
+            [focal_px, 0, (width_px - 1) / 2], [0, focal_px, (height_px - 1) / 2], [0, 0, 1],
+        ])
         logger.debug(
             "event=view_calibrated episode=%s camera=%s frame_time_s=%.6f "
             "focal_px=%.3f origin_m=%s",
-            episode_id, name, frame.time_s, f, origin,
+            episode_id, name, frame.time_s, focal_px, origin,
         )
-        return View(k, origin.copy(), rotation.copy())
+        return View(intrinsic, origin.copy(), rotation.copy())
