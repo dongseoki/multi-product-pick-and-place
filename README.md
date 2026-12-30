@@ -155,6 +155,7 @@ $explain-code-comments @src/release_check.py 상태 전이와 경계 조건을 �
 ## 폴더 구조
 
 - [`docs/`](docs/) — 강의 산출물, 작업 체크리스트, 실험 기록, 발표 자료
+- [`unofficial-docs/`](unofficial-docs/README.md) — 개인 작업 문서 모음(WBS 작업 기록, 개념 설명, 시각화 자료)
 - [`adr/`](adr/) — 시뮬레이션 우선 개발 등 설계 결정 기록
 - [`scenes/`](scenes/) — MuJoCo 장면 정의(MJCF)
 - [`scripts/`](scripts/) — 로봇 모델 준비와 장면·파지 검증 스크립트
@@ -210,6 +211,7 @@ $explain-code-comments @src/release_check.py 상태 전이와 경계 조건을 �
 
 프로젝트 작업과 발표를 위해 별도로 작성한 자료다.
 
+- [개인 작업 문서 모음](unofficial-docs/README.md) — WBS 작업 기록, 개념 설명, 코드 이해 자료, 시각화 자료 목차
 - [3일차 문서작성 체크리스트](docs/3일차%20문서작성%20체크리스트.md)
 - [4일차 장면과 시스템 구조 체크리스트](docs/4일차%20장면과%20시스템%20구조%20체크리스트.md)
 - [9일차 작업 계획](docs/9일차_작업_계획.md)
