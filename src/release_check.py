@@ -8,25 +8,34 @@ from typing import Literal
 
 from src.judge import TrialResult
 
-logger = logging.getLogger(__name__)
-MAX_DROP_M = 0.005
+logger: logging.Logger = logging.getLogger(__name__)
+# 병을 놓은 뒤 떨어져도 되는 가장 큰 높이(m). docs/requirements.md의 R-02 기준이다.
+MAX_DROP_M: float = 0.005
+# 병이 칸 안에 서 있어야 하는 시간(초). docs/requirements.md의 R-03 기준이다.
+SEAT_DURATION_S: float = 1.0
+# 그리퍼를 열어 병을 놓는 작업 단계
+RELEASE_STATE: str = "S7"
+# (x 최솟값, x 최댓값, y 최솟값, y 최댓값). 단위는 m다.
 Bounds = tuple[float, float, float, float]
 
 
 def projected_bottom_xy_bounds(
     center_xy: tuple[float, float], axis: tuple[float, float, float], radius_m: float
 ) -> Bounds:
-    """병 밑면 원판을 박스 XY축에 투영한 경계 사각형을 계산한다.
+    """기울어질 수 있는 병의 둥근 바닥이 위에서 봤을 때 차지하는 사각 범위를 구한다.
 
     Args:
-        center_xy: 박스 좌표계에서 밑면 중심 (x, y)(m).
-        axis: 박스 좌표계의 병 중심축 단위 벡터 (x, y, z). (0, 0, 1)이면
-            병이 똑바로 선 상태다.
-        radius_m: 밑면 원판 반지름(m).
+        center_xy: 박스를 기준으로 잰 병 바닥 가운데의 `(x, y)` 위치(m). 예: `(0.035, 0.035)`.
+        axis: 병이 서 있는 방향을 나타내는 길이 1의 `(x, y, z)`.
+            예: `(0, 0, 1)`은 병이 똑바로 선 상태다.
+        radius_m: 병 바닥의 반지름(m). 예: `0.025`는 2.5 cm다.
 
     Returns:
-        (x_min, x_max, y_min, y_max) 형식의 축 정렬 경계(m). 중심 (0, 0),
-        수직축 (0, 0, 1), 반지름 0.03 m이면 (-0.03, 0.03, -0.03, 0.03)이다.
+        `(x 최솟값, x 최댓값, y 최솟값, y 최댓값)`(m).
+        예: 위의 예시 값을 넣으면 약 `(0.01, 0.06, 0.01, 0.06)`이다.
+
+    Raises:
+        ValueError: `axis`의 x나 y가 1보다 크거나 -1보다 작아 길이 1의 방향이 아닌 경우.
 
     함수 상세 설명:
         각 XY 반경은 radius_m * sqrt(1 - axis_component**2)로 계산한다.
@@ -110,21 +119,24 @@ class StepRecord:
 
 
 class ReleaseKind(StrEnum):
+    """병을 놓은 방식. 바닥에 세운 뒤 놓기, 허용되는 공중 놓기, 금지되는 놓기로 나눈다."""
+
     DIRECT = "direct"
     ALLOWED = "allowed"
     PROHIBITED = "prohibited"
 
 
 def classify_release(sample: ReleaseSample) -> ReleaseKind:
-    """해제 순간 관측을 직접·허용·금지 해제로 분류한다.
+    """병을 놓은 순간의 상황을 보고 어떤 방식으로 놓았는지 분류한다.
 
     Args:
-        sample: 최초 그리퍼 지지 소실 시점에 저장한 해제 조건.
+        sample: 그리퍼가 병을 놓은 순간의 기록.
+            예: `ReleaseSample(2.0, "S7", 1.9, 0.002, True, False)`는 그리퍼를 연 지
+            0.1초 뒤, 칸 안에서 2 mm 떠 있을 때 놓은 경우다.
 
     Returns:
-        DIRECT는 이미 바닥 지지가 있는 해제, ALLOWED는 적격 S7 명령 뒤 목표
-        안에서 0~5 mm 간격으로 발생한 해제, 나머지는 PROHIBITED다. gap_m이
-        0.005 m인 순간 조건은 허용 경계다.
+        바닥에 닿은 채 놓았으면 `DIRECT`, 정해진 조건에 맞게 5 mm 이하 높이에서 놓았으면
+        `ALLOWED`, 그 밖에는 `PROHIBITED`. 예: 위의 예시는 `ReleaseKind.ALLOWED`다.
 
     함수 상세 설명:
         공중 해제가 순간 조건을 통과해도 이후 실제 최대 하강량이 5 mm를 넘으면
@@ -133,7 +145,7 @@ def classify_release(sample: ReleaseSample) -> ReleaseKind:
     if sample.supported:
         return ReleaseKind.DIRECT
     if (
-        sample.state == "S7"
+        sample.state == RELEASE_STATE
         and sample.open_s is not None
         and sample.open_s < sample.time_s
         and sample.inside
@@ -169,18 +181,18 @@ class ReleaseMonitor:
     def __init__(
         self, *, target_bounds: Bounds, floor_z: float, support_timeout_s: float,
         episode_id: int | str | None = None,
-    ):
-        """안착 경계와 첫 지지 제한 시간을 설정해 회차 상태를 초기화한다.
+    ) -> None:
+        """한 회차의 병 놓기를 판정할 준비를 한다.
 
         Args:
-            target_bounds: 목표 칸의 (xmin, xmax, ymin, ymax) 경계(m).
-            floor_z: 목표 칸 바닥의 월드 Z 좌표(m).
-            support_timeout_s: 해제 뒤 첫 바닥 지지를 기다릴 최대 시간(초).
-                0이면 해제 시각보다 뒤인 첫 샘플부터 시간 초과 조건을 적용한다.
-            episode_id: 로그에 기록할 회차 식별자. 정수, 문자열 또는 None.
+            target_bounds: 병을 놓을 칸의 `(x 최솟값, x 최댓값, y 최솟값, y 최댓값)`(m).
+                예: `(0, 0.07, 0, 0.07)`은 한 변이 7 cm인 칸이다.
+            floor_z: 칸 바닥의 높이(m). 예: `0.0`.
+            support_timeout_s: 병을 놓은 뒤 바닥에 닿을 때까지 기다릴 가장 긴 시간(초). 예: `0.5`.
+            episode_id: 로그에 적을 회차 번호나 이름. 필요 없으면 `None`. 예: `7`.
 
         Raises:
-            ValueError: support_timeout_s가 음수이거나 유한한 수가 아닌 경우.
+            ValueError: 기다릴 시간이 음수이거나 무한대처럼 셀 수 없는 값인 경우.
 
         함수 상세 설명:
             인스턴스는 한 회차의 상태를 누적한다. 예를 들어 0.5초 제한은
@@ -188,47 +200,46 @@ class ReleaseMonitor:
         """
         if not isfinite(support_timeout_s) or support_timeout_s < 0:
             raise ValueError("첫 지지 대기 제한은 0 이상의 유한한 초 단위 값이어야 합니다.")
-        self.episode_id = episode_id
-        self.target_bounds = target_bounds
-        self.floor_z = floor_z
-        self.support_timeout_s = support_timeout_s
+        self.episode_id: int | str | None = episode_id
+        self.target_bounds: Bounds = target_bounds
+        self.floor_z: float = floor_z
+        self.support_timeout_s: float = support_timeout_s
         self.history: list[StepRecord] = []
-        self._state_since_s = 0.0
+        self._state_since_s: float = 0.0
         self.violations: set[str] = set()
-        self.box_wall_contact = False
+        self.box_wall_contact: bool = False
         self.release: ReleaseSample | None = None
         self.kind: ReleaseKind | None = None
-        self.drop_m = 0.0
+        self.drop_m: float = 0.0
         self.first_support_s: float | None = None
-        self.seat_failed = False
-        self.seated = False
-        self._lifted = False
+        self.seat_failed: bool = False
+        self.seated: bool = False
+        self._lifted: bool = False
         self._open_s: float | None = None
 
     @property
     def stopped(self) -> bool:
-        """금지 사건이 하나 이상 기록됐는지 반환한다.
+        """금지된 일이 생겨 회차를 멈춰야 하는지 알려 준다.
 
         Returns:
-            violations가 비어 있지 않으면 True. R-01이 기록된 뒤에는 이후
-            observe 호출도 중단 상태를 반환한다.
+            위반이 하나라도 적혀 있으면 `True`, 없으면 `False`.
+            예: `violations`가 `{"R-01"}`이면 `True`다.
         """
         return bool(self.violations)
 
     def observe(self, sample: TrialSample) -> bool:
-        """한 물리 스텝을 이력에 추가하고 회차 중단 여부를 반환한다.
+        """지금 순간의 관측값 하나를 받아 기록하고, 회차를 멈춰야 하는지 알려 준다.
 
         Args:
-            sample: 현재 스텝의 물리·공정 관측값. 시각은 유한해야 하며 직전
-                수락 샘플보다 커야 한다.
+            sample: 지금 순간의 관측값. 시각은 바로 전 관측값보다 늦어야 한다.
+                예: `TrialSample(time_s=1.0, state="S6", gripper_support=True,
+                bottle_bottom_z=0.002, bottom_bounds=(0.01, 0.06, 0.01, 0.06))`.
 
         Returns:
-            금지 위반이 있으면 True, 없으면 False. 인쇄면 접촉과 이웃 병 접촉이
-            동시에 나면 R-01과 R-04를 모두 기록한 뒤 True를 반환한다.
+            금지된 일이 생겼으면 `True`, 아니면 `False`. 예: 위의 예시만 넣으면 `False`다.
 
         Raises:
-            ValueError: 회차가 아직 중단되지 않았는데 시각이 유한하지 않거나
-                이전 시각 이하인 경우.
+            ValueError: 시각이 셀 수 없는 값이거나 바로 전 관측값보다 늦지 않은 경우.
 
         함수 상세 설명:
             밑면 전체가 target_bounds 안인지와 바닥 간격을 계산하고 상태 변경,
@@ -245,21 +256,63 @@ class ReleaseMonitor:
 
         # 병 밑면 전체가 목표 칸 안에 있는지 확인하고, 칸 바닥과의 수직 간격(m)을 구한다.
         left, right, lower, upper = self.target_bounds
-        x0, x1, y0, y1 = sample.bottom_bounds
-        inside = left <= x0 <= x1 <= right and lower <= y0 <= y1 <= upper
-        gap = sample.bottle_bottom_z - self.floor_z
+        x_min, x_max, y_min, y_max = sample.bottom_bounds
+        inside = left <= x_min <= x_max <= right and lower <= y_min <= y_max <= upper
+        gap_m = sample.bottle_bottom_z - self.floor_z
 
+        # 공정 상태와 접촉을 먼저 기록한다.
+        self._track_state_change(sample)
+        self._record_contacts(sample)
+
+        # 놓기 전에는 들어 올림과 개방 명령을, 놓은 뒤에는 낙하와 안착을 확인한다.
+        if self.release is None and sample.gripper_support:
+            self._track_lift_and_opening(sample)
+        elif self._lifted:
+            self._observe_placement(sample, gap_m, inside)
+
+        # 같은 스텝의 접촉과 낙하 위반을 모두 확인한 뒤 관측 기록을 남기고 중단 여부를 반환한다.
+        self.history.append(
+            StepRecord(
+                sample, gap_m, inside, self._open_s,
+                self.release.time_s if self.release else None, self.drop_m,
+            )
+        )
+        if self.stopped:
+            logger.error(
+                "event=violation episode=%s state=%s sim_time_s=%.6f violations=%s "
+                "gap_m=%.6f drop_m=%.6f box_wall_contact=%s",
+                self.episode_id, sample.state, sample.time_s, ",".join(sorted(self.violations)),
+                gap_m, self.drop_m, self.box_wall_contact,
+            )
+        return self.stopped
+
+    def _track_state_change(self, sample: TrialSample) -> None:
+        """작업 단계가 바뀌었으면 이전 단계에 머문 시간을 로그에 남긴다.
+
+        Args:
+            sample: 지금 순간의 관측값. 예: `state`가 `"S6"`에서 `"S7"`로 바뀐 첫 관측값.
+        """
         if not self.history:
             self._state_since_s = sample.time_s
-        elif self.history[-1].sample.state != sample.state:
-            logger.info(
-                "event=state_transition episode=%s from=%s to=%s sim_time_s=%.6f observed_s=%.6f",
-                self.episode_id, self.history[-1].sample.state, sample.state, sample.time_s,
-                sample.time_s - self._state_since_s,
-            )
-            self._state_since_s = sample.time_s
+            return
+        previous_state = self.history[-1].sample.state
+        if previous_state == sample.state:
+            return
+        logger.info(
+            "event=state_transition episode=%s from=%s to=%s sim_time_s=%.6f observed_s=%.6f",
+            self.episode_id, previous_state, sample.state, sample.time_s,
+            sample.time_s - self._state_since_s,
+        )
+        self._state_since_s = sample.time_s
 
-        # R 번호는 docs/requirements.md의 '요구사항 표'에 정의되어 있다.
+    def _record_contacts(self, sample: TrialSample) -> None:
+        """닿으면 안 되는 곳에 닿았는지 확인해 위반 번호를 적는다.
+
+        R 번호는 docs/requirements.md의 '요구사항 표'에 정의되어 있다.
+
+        Args:
+            sample: 지금 순간의 관측값. 예: `print_contact`가 `True`이면 `"R-01"`이 적힌다.
+        """
         # R-06은 박스 벽에 한 번이라도 닿았는지 진단용으로만 기록한다.
         if sample.box_wall_contact and not self.box_wall_contact:
             self.box_wall_contact = True
@@ -274,43 +327,30 @@ class ReleaseMonitor:
         if sample.neighboring_bottle_contact:
             self.violations.add("R-04")
 
-        if self.release is None and sample.gripper_support:
-            # 그리퍼로 병을 들어 올린 뒤에는 병이 다시 바닥에 닿아도 _lifted를 True로 유지한다.
-            self._lifted |= sample.floor_support == "NONE"
-            # R-02에서 공중 해제를 허용하려면 그리퍼 지지가 사라지기 전에 개방 명령이 적용돼야 한다.
-            # S7(그리퍼 열기)에서 첫 명령 시각만 기록하고, S7을 벗어나면 지운다.
-            if sample.state != "S7":
-                self._open_s = None
-            elif self._lifted and sample.open_applied and self._open_s is None:
-                self._open_s = sample.time_s
-        elif self._lifted:
-            # 들어 올린 뒤 그리퍼 지지가 처음 사라진 순간이 실제 해제 시점이다.
-            # 이때부터 금지 낙하(R-02)와 목표 칸에서의 연속 1초 안착(R-03)을 확인한다.
-            self._observe_placement(sample, gap, inside)
-
-        # 같은 스텝의 접촉과 낙하 위반을 모두 확인한 뒤 관측 기록을 남기고 중단 여부를 반환한다.
-        self.history.append(
-            StepRecord(
-                sample, gap, inside, self._open_s,
-                self.release.time_s if self.release else None, self.drop_m,
-            )
-        )
-        if self.stopped:
-            logger.error(
-                "event=violation episode=%s state=%s sim_time_s=%.6f violations=%s "
-                "gap_m=%.6f drop_m=%.6f box_wall_contact=%s",
-                self.episode_id, sample.state, sample.time_s, ",".join(sorted(self.violations)),
-                gap, self.drop_m, self.box_wall_contact,
-            )
-        return self.stopped
-
-    def _observe_placement(self, sample: TrialSample, gap: float, inside: bool) -> None:
-        """해제 뒤 최대 하강, 첫 지지 제한과 목표 칸 안착을 갱신한다.
+    def _track_lift_and_opening(self, sample: TrialSample) -> None:
+        """그리퍼가 병을 잡고 있는 동안 병을 들어 올렸는지, 언제 열기 시작했는지 기억한다.
 
         Args:
-            sample: 그리퍼 지지가 사라진 뒤 현재 스텝의 관측.
-            gap: 현재 병 밑면과 목표 칸 바닥 간격(m).
-            inside: 현재 밑면 전체가 목표 칸 경계 안인지 여부.
+            sample: 그리퍼가 병을 받치고 있는 순간의 관측값.
+                예: `floor_support`가 `"NONE"`이면 병이 공중에 떠 있다.
+        """
+        # 그리퍼로 병을 들어 올린 뒤에는 병이 다시 바닥에 닿아도 _lifted를 True로 유지한다.
+        self._lifted |= sample.floor_support == "NONE"
+        # R-02에서 공중 해제를 허용하려면 그리퍼 지지가 사라지기 전에 개방 명령이 적용돼야 한다.
+        # S7(그리퍼 열기)에서 첫 명령 시각만 기록하고, S7을 벗어나면 지운다.
+        if sample.state != RELEASE_STATE:
+            self._open_s = None
+        elif self._lifted and sample.open_applied and self._open_s is None:
+            self._open_s = sample.time_s
+
+    def _observe_placement(self, sample: TrialSample, gap_m: float, inside: bool) -> None:
+        """그리퍼가 병을 놓은 뒤 떨어진 높이와 칸에 안정적으로 섰는지를 확인한다.
+
+        Args:
+            sample: 병을 들어 올렸다가 놓은 뒤의 관측값.
+                예: `gripper_support`가 `False`로 바뀐 첫 관측값.
+            gap_m: 병 바닥과 칸 바닥 사이의 높이(m). 예: `0.002`는 2 mm 떠 있다는 뜻이다.
+            inside: 병 바닥 전체가 칸 안에 있으면 `True`. 예: 가장자리가 벽을 넘으면 `False`다.
 
         함수 상세 설명:
             첫 호출에서 해제 스냅샷과 유형을 고정한다. 첫 바닥 지지 전까지 최대
@@ -320,48 +360,76 @@ class ReleaseMonitor:
             seated가 참이 된다.
         """
         # 판정 기준은 docs/requirements.md의 '해제와 안착의 판정 시점'을 따른다.
-        # 다른 바닥(OTHER)이 병을 받쳐도 낙하는 끝난다. 목표 칸 안착 여부는 아래에서 따로 확인한다.
-        supported = sample.floor_support != "NONE"
         if self.release is None:
-            # 그리퍼 지지가 사라진 순간의 조건을 한 번만 저장하고 해제 유형을 분류한다.
-            self.release = ReleaseSample(
-                sample.time_s, sample.state, self._open_s, gap, inside, supported
-            )
-            self.kind = classify_release(self.release)
-            logger.info(
-                "event=release episode=%s state=%s sim_time_s=%.6f kind=%s "
-                "gap_m=%.6f inside=%s open_s=%s floor_support=%s",
-                self.episode_id, sample.state, sample.time_s, self.kind,
-                gap, inside, self._open_s, sample.floor_support,
-            )
-
+            self._record_release(sample, gap_m, inside)
         if self.first_support_s is None:
-            # 해제 위치에서 가장 많이 내려간 거리를 첫 바닥 지지 스텝까지 기록한다.
-            # 도중에 병이 다시 올라가도 이전에 관측한 최대 하강량은 유지한다.
-            self.drop_m = max(self.drop_m, self.release.gap_m - gap)
-            if supported:
-                self.first_support_s = sample.time_s
-
-            # R-02(금지 낙하)는 해제 순간의 간격과 실제 하강량을 각각 검사한다.
-            # 처음에 허용한 해제도 실제로 5 mm를 넘게 떨어지면 금지 낙하로 바꾼다.
-            if self.drop_m > MAX_DROP_M:
-                self.kind = ReleaseKind.PROHIBITED
-            if self.kind == ReleaseKind.PROHIBITED:
-                self.violations.add("R-02")
+            self._track_drop(sample, gap_m)
+            if self.kind == ReleaseKind.PROHIBITED or self.first_support_s is None:
                 return
+        self._track_seating(sample, inside)
 
-            # R-03(목표 칸 안착)은 해제 후 제한시간 안에 첫 바닥 지지를 받아야 한다.
-            # 시간 초과로 안착에 실패해도 첫 지지까지는 매 스텝 낙하량을 계속 확인한다.
-            if not self.seat_failed and sample.time_s > self.release.time_s + self.support_timeout_s:
-                self.seat_failed = True
-                logger.warning(
-                    "event=seat_failed episode=%s state=%s sim_time_s=%.6f "
-                    "reason=support_timeout limit_s=%s",
-                    self.episode_id, sample.state, sample.time_s, self.support_timeout_s,
-                )
-            if self.first_support_s is None:
-                return
+    def _record_release(self, sample: TrialSample, gap_m: float, inside: bool) -> None:
+        """그리퍼가 병을 놓은 순간의 상황을 저장하고 허용되는 놓기인지 분류한다.
 
+        Args:
+            sample: 병을 놓은 순간의 관측값. 예: `gripper_support`가 `False`로 바뀐 첫 관측값.
+            gap_m: 놓은 순간 병 바닥과 칸 바닥 사이의 높이(m). 예: `0.002`.
+            inside: 놓은 순간 병 바닥 전체가 칸 안에 있었으면 `True`. 예: `True`.
+        """
+        self.release = ReleaseSample(
+            sample.time_s, sample.state, self._open_s, gap_m, inside,
+            supported=sample.floor_support != "NONE",
+        )
+        self.kind = classify_release(self.release)
+        logger.info(
+            "event=release episode=%s state=%s sim_time_s=%.6f kind=%s "
+            "gap_m=%.6f inside=%s open_s=%s floor_support=%s",
+            self.episode_id, sample.state, sample.time_s, self.kind,
+            gap_m, inside, self._open_s, sample.floor_support,
+        )
+
+    def _track_drop(self, sample: TrialSample, gap_m: float) -> None:
+        """병이 처음 바닥에 닿을 때까지 얼마나 떨어졌는지와 걸린 시간을 확인한다.
+
+        Args:
+            sample: 아직 바닥에 닿은 적이 없는 병의 관측값.
+                예: `floor_support`가 `"TARGET"`이면 지금 칸 바닥에 닿았다.
+            gap_m: 지금 병 바닥과 칸 바닥 사이의 높이(m). 예: 놓을 때 `0.003`이었고 지금
+                `0.001`이면 2 mm 떨어진 것이다.
+        """
+        # 해제 위치에서 가장 많이 내려간 거리를 첫 바닥 지지 스텝까지 기록한다.
+        # 도중에 병이 다시 올라가도 이전에 관측한 최대 하강량은 유지한다.
+        self.drop_m = max(self.drop_m, self.release.gap_m - gap_m)
+        # 다른 바닥(OTHER)이 병을 받쳐도 낙하는 끝난다. 목표 칸 안착 여부는 따로 확인한다.
+        if sample.floor_support != "NONE":
+            self.first_support_s = sample.time_s
+
+        # R-02(금지 낙하)는 해제 순간의 간격과 실제 하강량을 각각 검사한다.
+        # 처음에 허용한 해제도 실제로 5 mm를 넘게 떨어지면 금지 낙하로 바꾼다.
+        if self.drop_m > MAX_DROP_M:
+            self.kind = ReleaseKind.PROHIBITED
+        if self.kind == ReleaseKind.PROHIBITED:
+            self.violations.add("R-02")
+            return
+
+        # R-03(목표 칸 안착)은 해제 후 제한시간 안에 첫 바닥 지지를 받아야 한다.
+        # 시간 초과로 안착에 실패해도 첫 지지까지는 매 스텝 낙하량을 계속 확인한다.
+        if not self.seat_failed and sample.time_s > self.release.time_s + self.support_timeout_s:
+            self.seat_failed = True
+            logger.warning(
+                "event=seat_failed episode=%s state=%s sim_time_s=%.6f "
+                "reason=support_timeout limit_s=%s",
+                self.episode_id, sample.state, sample.time_s, self.support_timeout_s,
+            )
+
+    def _track_seating(self, sample: TrialSample, inside: bool) -> None:
+        """병이 칸 안에 1초 동안 안정적으로 서 있는지 확인한다.
+
+        Args:
+            sample: 병이 바닥에 한 번 이상 닿은 뒤의 관측값.
+                예: `floor_support`가 `"TARGET"`이면 목표 칸이 병을 받치고 있다.
+            inside: 병 바닥 전체가 칸 안에 있으면 `True`. 예: 한순간이라도 `False`이면 실패다.
+        """
         # 안착 결과가 확정되면 병이 다시 칸 안에 들어와도 타이머를 재시작하지 않는다.
         if self.seat_failed or self.seated:
             return
@@ -374,7 +442,7 @@ class ReleaseMonitor:
                 "floor_support=%s inside=%s",
                 self.episode_id, sample.state, sample.time_s, sample.floor_support, inside,
             )
-        elif sample.time_s >= self.first_support_s + 1.0:
+        elif sample.time_s >= self.first_support_s + SEAT_DURATION_S:
             self.seated = True
             logger.info(
                 "event=seated episode=%s state=%s sim_time_s=%.6f drop_m=%.6f",
@@ -382,18 +450,17 @@ class ReleaseMonitor:
             )
 
     def to_trial_result(self, *, elapsed_s: float) -> TrialResult:
-        """완료된 회차를 기존 판정 집계용 TrialResult로 변환한다.
+        """판정이 끝난 회차를 전체 결과 집계에 쓰는 형식으로 바꾼다.
 
         Args:
-            elapsed_s: 회차 경과 시간(초). 호출자가 측정한 값을 결과에 넣는다.
+            elapsed_s: 회차에 걸린 시간(초). 예: `4.5`.
 
         Returns:
-            seated 결과와 경과 시간을 담은 TrialResult. 기존 결과에 중복 기록하지
-            않도록 접촉·낙하 플래그는 False로 설정한다.
+            안착 성공 여부와 걸린 시간을 담은 `TrialResult`.
+            예: 칸에 잘 세웠으면 `seated`가 `True`이고 `elapsed_s`는 `4.5`다.
 
         Raises:
-            ValueError: 회차가 금지 사건으로 중단됐거나, 안착 성공·실패가 아직
-                확정되지 않은 경우.
+            ValueError: 금지된 일이 생겨 멈췄거나 아직 안착 결과가 나오지 않은 경우.
 
         함수 상세 설명:
             성공과 실패 모두 안착 판정이 종결된 뒤 변환할 수 있다. seated가

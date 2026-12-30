@@ -1,6 +1,6 @@
 from setuptools import find_packages, setup
 
-package_name = 'multi_ppp_application'
+package_name: str = 'multi_ppp_application'
 
 setup(
     name=package_name,

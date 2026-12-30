@@ -65,17 +65,19 @@ def at_standby(q: np.ndarray, v: np.ndarray, command: np.ndarray) -> bool:
     """로봇 팔 6축과 열린 그리퍼 1축(총 7축)이 대기 자세에 멈춰 있는지 검사한다.
 
     Args:
-        q: 현재 7축 관절 위치 배열(rad). 모양은 (7,).
-        v: 현재 7축 관절 속도 배열(rad/s). 모양은 (7,).
-        command: 대기 자세 목표 명령 배열(rad). 모양은 (7,)이며
-            마지막 원소 command[-1]은 그리퍼 열림 명령 0.15여야 한다.
+        q: 지금의 7축 관절 각도(rad). 앞 6개는 팔, 마지막은 그리퍼다.
+            예: 약 `[1.504, -0.404, 1.852, 1.571, -1.638, -3.020, 0.15]`.
+        v: 지금의 7축 회전 속도(rad/s). 예: 모두 `0.0`이면 멈춘 상태다.
+        command: 대기 자세로 있으라는 7축 목표 각도(rad). 예: `q`의 예시와 같은 값.
+            마지막 값은 그리퍼를 여는 `0.15`여야 한다.
 
     Returns:
-        아래 조건을 모두 만족하면 True, 하나라도 어긋나면 False다.
-        - 세 배열의 모양이 모두 (7,)일 것
-        - 그리퍼 명령이 열림 기준 0.15 rad과 1e-9 이내로 같을 것
-        - 모든 축의 위치 오차 |q - command| <= 0.001 rad (약 0.057도 이하)
-        - 모든 축의 속도 크기 |v| <= 0.01 rad/s (약 0.57도/초 이하, 정지 상태)
+        아래 조건을 모두 만족하면 `True`, 하나라도 어긋나면 `False`.
+        예: 목표와 같은 각도에 멈춰 있으면 `True`, 한 축이 0.002 rad 벗어나면 `False`다.
+        - 세 배열에 값이 7개씩 있을 것
+        - 그리퍼 명령과 열림 기준 0.15 rad의 차이가 1e-9 이하일 것
+        - 모든 축의 각도 오차가 0.001 rad(약 0.057도) 이하일 것
+        - 모든 축의 속도 크기가 0.01 rad/s(약 0.57도/초) 이하일 것
     """
     return bool(
         command.shape == (7,) and q.shape == v.shape == (7,)
@@ -86,19 +88,21 @@ def at_standby(q: np.ndarray, v: np.ndarray, command: np.ndarray) -> bool:
 
 def estimate_pair(pick: Frame, place: Frame, calibration: Calibration,
                   episode: int, generation: int, command: np.ndarray) -> Estimate:
-    """보정된 두 RGB 영상과 동기 관절 표본만으로 집기·놓기 목표를 추정한다.
+    """두 카메라 사진과 관절 측정값만으로 병을 집을 곳과 놓을 곳을 추정한다.
 
     Args:
-        pick: 투입부 고정 카메라('pickup_view')가 찍은 RGB 프레임.
-        place: 배치부 고정 카메라('packing_view')가 찍은 RGB 프레임.
-        calibration: 픽셀 좌표를 3차원 로봇 베이스 좌표로 바꾸는 카메라 보정 정보.
-        episode: 현재 회차 번호.
-        generation: 현재 리셋 세대 번호.
-        command: 대기 자세 7축 목표 명령(rad).
+        pick: 집을 병이 있는 투입부를 찍은 사진. 예: `camera.capture('pickup_view')`의 결과.
+        place: 포장 상자가 있는 배치부를 찍은 사진. 예: `camera.capture('packing_view')`의 결과.
+        calibration: 사진의 픽셀 위치를 로봇 받침 기준 3차원 위치로 바꾸는 보정 정보.
+            예: `Calibration(model)`.
+        episode: 현재 회차 번호. 예: `1`.
+        generation: 시뮬레이션을 초기화할 때마다 1씩 커지는 번호. 예: `1`은 첫 초기화 뒤다.
+        command: 대기 자세의 7축 목표 각도(rad). 예: 약 `[1.504, -0.404, 1.852, 1.571, -1.638, -3.020, 0.15]`.
 
     Returns:
-        두 병목 목표(pick, place)와 촬영 동기성·대기 정지 여부(joints_ready)를
-        함께 담은 Estimate.
+        집을 곳(`pick`), 놓을 곳(`place`)과, 두 사진이 같은 순간에 찍혔고 그때 로봇이 대기 자세로
+        멈춰 있었는지(`joints_ready`)를 담은 결과.
+        예: 병과 빈 칸을 모두 찾으면 `pick.valid`와 `place.valid`가 `True`다.
     """
     # 1. 두 사진이 정확히 같은 시각·같은 관절 상태에서 찍혔고,
     #    그 순간 로봇 7축이 흔들림 없이 대기 자세에 있었는지 검사한다.
@@ -129,10 +133,13 @@ class VirtualCamera:
     """
 
     def __init__(self, scene: Path) -> None:
-        """렌더링용 MuJoCo 장면과 카메라를 한 번만 준비하고 예열 촬영을 마친다.
+        """촬영에 쓸 MuJoCo 장면과 카메라를 준비하고 시험 삼아 한 번씩 찍는다.
 
         Args:
-            scene: 실행용 MuJoCo XML 장면 파일 경로(예: v0.xml).
+            scene: 실행용 MuJoCo 장면 파일 경로. 예: `Path('batch/v0.xml')`.
+
+        Raises:
+            ValueError: 장면 파일을 읽을 수 없거나 내용이 잘못된 경우.
         """
         # 1. 촬영 전용 MuJoCo 모델과 상태 버퍼를 불러온다(물리 적분에는 쓰지 않음).
         self.model: mj.MjModel = mj.MjModel.from_xml_path(str(scene))
@@ -152,15 +159,18 @@ class VirtualCamera:
         self.camera.capture('packing_view')
 
     def observe(self, sample: SceneSample, episode: int, command: np.ndarray) -> Estimate:
-        """스냅샷 하나로 투입부·배치부 영상을 찍고 두 병목 목표를 추정한다.
+        """시뮬레이션의 한 순간을 그대로 복원해 두 곳을 찍고 병목 목표를 추정한다.
 
         Args:
-            sample: StandbyMonitor에서 받은 단일 물리 스텝 상태 스냅샷.
-            episode: 현재 시험 회차 번호.
-            command: 대기 자세 7축 목표 명령(rad).
+            sample: 시뮬레이터가 보낸 한 순간의 시각·관절·물체 위치.
+                예: `/simulation/capture_scene` 서비스의 응답.
+            episode: 현재 회차 번호. 예: `1`.
+            command: 대기 자세의 7축 목표 각도(rad).
+                예: 약 `[1.504, -0.404, 1.852, 1.571, -1.638, -3.020, 0.15]`.
 
         Returns:
-            스냅샷에서 렌더링한 두 영상으로 추정한 Estimate.
+            두 사진에서 추정한 집을 곳과 놓을 곳.
+            예: `sample.time_s`가 `0.5`이면 결과의 `captured_s`도 `0.5`다.
         """
         # 1. 스냅샷의 시각, 관절·병 상태(qpos/qvel), 상자(mocap) 위치·회전을 그대로 복사한다.
         #    mj_step을 부르지 않으므로 두 번째 물리 시뮬레이션이 진행되지 않는다.
@@ -180,5 +190,8 @@ class VirtualCamera:
         return estimate_pair(pick, place, self.calibration, episode, sample.generation, command)
 
     def close(self) -> None:
-        """GL 컨텍스트를 만든 워커 스레드에서 렌더러 그래픽 자원을 해제한다."""
+        """사진을 그리는 데 쓴 그래픽 자원을 돌려준다.
+
+        카메라를 만든 스레드(동시에 실행되는 작업 흐름)에서 호출해야 한다.
+        """
         self.camera.renderer.close()

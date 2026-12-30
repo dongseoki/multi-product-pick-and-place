@@ -1,4 +1,4 @@
-"""Serve fresh RGB estimates to Task Manager without exposing simulation truth."""
+"""새로 찍은 사진으로 추정한 목표만 작업 관리자에 전달하고, 시뮬레이터의 정답 위치는 숨긴다."""
 
 from concurrent.futures import Future, ThreadPoolExecutor
 import os
@@ -21,7 +21,21 @@ if TYPE_CHECKING:
 
 
 def open_camera(scene: Path) -> 'VirtualCamera':
-    """Use the installed project modules and uv dependencies alongside Jazzy's rclpy."""
+    """설치된 프로젝트 코드와 uv 패키지를 찾을 수 있게 한 뒤 가상 카메라를 만든다.
+
+    ROS 2 Jazzy의 `rclpy`와 프로젝트의 파이썬 패키지를 한 프로그램에서 함께 쓰기 위한 준비다.
+
+    Args:
+        scene: 실행용 MuJoCo 장면 파일 경로. 예: `Path('batch/v0.xml')`.
+
+    Returns:
+        촬영 준비를 마친 카메라. 예: `observe()`를 부르면 두 곳을 찍는다.
+
+    Raises:
+        PackageNotFoundError: `multi_ppp_bringup` 패키지가 설치되지 않은 경우.
+        FileNotFoundError: uv 패키지 위치가 적힌 `uv_site.txt`가 없는 경우.
+        ValueError: 장면 파일을 읽을 수 없거나 내용이 잘못된 경우.
+    """
     share: Path = get_package_share_path('multi_ppp_bringup')
     sys.path.extend([str(share / 'python'), (share / 'uv_site.txt').read_text()])
     os.environ.setdefault('MUJOCO_GL', 'egl')
@@ -30,10 +44,18 @@ def open_camera(scene: Path) -> 'VirtualCamera':
 
 
 class StandbyObserver:
-    """One in-flight render, one observation service and one reset generation at a time."""
+    """한 번에 사진 한 쌍만 처리하며, 현재 회차의 관측 결과를 서비스로 알려 준다."""
 
     def __init__(self, node: Node, environment: SimulationEnvironment) -> None:
-        """Keep service polling and command refresh independent of rendering."""
+        """별도 스레드에서 카메라를 준비하고 관측 서비스를 연다.
+
+        사진을 처리하는 동안에도 서비스 응답과 대기 명령 전송이 멈추지 않게 한다.
+
+        Args:
+            node: 통신에 사용할 ROS 2 노드. 예: 회차를 관리하는 `EpisodeManagerNode`.
+            environment: 회차 준비 결과를 보관하는 객체.
+                예: `SimulationEnvironment(node, 'batch/layouts.csv')`.
+        """
         self.env: SimulationEnvironment = environment
         self.worker: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=1)
         self.camera: Future[VirtualCamera] = self.worker.submit(
@@ -45,14 +67,21 @@ class StandbyObserver:
                             callback_group=MutuallyExclusiveCallbackGroup())
 
     def ready(self) -> bool:
-        """Propagate camera setup errors before starting the trial clock."""
+        """카메라와 장면 복사 서비스를 사용할 수 있는지 확인한다.
+
+        Returns:
+            둘 다 준비됐으면 `True`, 아니면 `False`. 예: 카메라를 만드는 중이면 `False`다.
+
+        Raises:
+            Exception: 카메라를 만들다가 실패한 경우. `open_camera()`에서 난 오류를 그대로 전달한다.
+        """
         if not self.camera.done():
             return False
         self.camera.result()
         return self.capture.service_is_ready()
 
     def reset(self) -> None:
-        """Discard any previous frame, including a late result from a canceled task."""
+        """이전 회차의 사진과, 취소된 작업에서 늦게 나온 결과를 버린다."""
         self.episode = None
         if self.render is not None:
             self.render.cancel()
@@ -60,7 +89,20 @@ class StandbyObserver:
 
     async def observe(self, request: ObserveStandby.Request,
                       reply: ObserveStandby.Response) -> ObserveStandby.Response:
-        """Read simulation time even while rendering so missing frames can time out."""
+        """현재 회차의 시각과, 처리가 끝났으면 사진에서 찾은 두 목표를 응답에 채운다.
+
+        사진을 처리하는 동안에도 시뮬레이션 시각을 알려 주어, 사진이 끝내 나오지 않으면
+        요청한 쪽이 제한 시간을 넘겼다고 판단할 수 있게 한다.
+
+        Args:
+            request: 관측할 회차 번호가 담긴 요청. 예: `ObserveStandby.Request(episode_id=1)`.
+            reply: ROS 2가 만들어 준, 값을 채울 빈 응답. 예: `ObserveStandby.Response()`.
+
+        Returns:
+            값을 채운 `reply`. 예: 사진을 처리하는 중이면 `targets_valid`는 `False`이고,
+            회차가 준비되지 않았으면 `failure`는 `'episode not prepared'`다.
+        """
+        # 준비를 마친 현재 회차의 요청만 받는다.
         state: CheckStandby.Response | None = self.env.observation
         if not state or request.episode_id != self.episode or self.env.stopped:
             reply.failure = 'episode not prepared'
@@ -76,6 +118,7 @@ class StandbyObserver:
         if state is not self.env.observation or sample.generation != state.generation:
             reply.failure = 'simulation reset during recognition'
             return reply
+        # 사진 처리가 끝나지 않아도 제한 시간을 잴 수 있도록 현재 시각을 먼저 채운다.
         reply.episode_id = request.episode_id
         reply.generation = state.generation
         reply.start_s = state.start_s
@@ -101,6 +144,17 @@ class StandbyObserver:
     @staticmethod
     def _fill(reply: ObserveStandby.Response, result: 'Estimate',
               sample: CaptureScene.Response, command: np.ndarray) -> None:
+        """사진에서 찾은 목표를 서비스 응답에 옮겨 적는다.
+
+        다른 회차의 결과이면 아무것도 적지 않는다.
+
+        Args:
+            reply: 값을 채울 응답. 예: 1번 회차 번호와 현재 시각이 이미 적힌 응답.
+            result: 사진 두 장으로 추정한 결과. 예: `VirtualCamera.observe()`의 결과.
+            sample: 지금의 관절 상태가 담긴 장면. 예: `/simulation/capture_scene` 서비스의 응답.
+            command: 대기 자세의 7축 목표 각도(rad).
+                예: 약 `[1.504, -0.404, 1.852, 1.571, -1.638, -3.020, 0.15]`.
+        """
         from .perception import at_standby
         if (result.generation, result.episode_id) != (reply.generation, reply.episode_id):
             return
@@ -115,7 +169,7 @@ class StandbyObserver:
             reply.targets_valid = True
 
     def close(self) -> None:
-        """Release the renderer after any in-flight capture finishes."""
+        """처리 중인 사진이 끝나기를 기다린 뒤 카메라와 스레드를 정리한다."""
         self.reset()
         try:
             if self.camera.exception() is None:

@@ -15,7 +15,18 @@ from .task_manager import StandbySample, TaskManager
 
 
 def sample_from_response(data: ObserveStandby.Response, now_s: float) -> StandbySample:
-    """ROS 응답을 시뮬레이터 정답 좌표가 없는 작업 관측으로 변환한다."""
+    """ROS 응답을 작업 관리자가 쓰는 관측값으로 바꾼다.
+
+    응답에는 시뮬레이터가 아는 정답 위치가 들어 있지 않다.
+
+    Args:
+        data: 관측 서비스의 응답. 예: 1번 회차의 `ObserveStandby.Response`.
+        now_s: 응답을 받은 시뮬레이션 시각(초). 예: `0.8`.
+            응답에 적힌 시각과 비교해 더 늦은 쪽을 현재 시각으로 쓴다.
+
+    Returns:
+        두 목표와 시각을 담은 관측값. 예: 응답의 시각이 `0.7`이면 `now_s`는 `0.8`이 된다.
+    """
     return StandbySample(
         data.episode_id, data.generation, data.start_s, max(data.now_s, now_s),
         data.captured_s,
@@ -28,13 +39,20 @@ class TaskManagerNode(Node):
     """단일 스레드에서 타이머와 취소 요청을 번갈아 처리한다."""
 
     def __init__(self) -> None:
-        """런처의 실제 인식 경로와 독립 Action 시험을 구분한다."""
+        """설정을 읽고 작업 요청을 받을 서버를 연다.
+
+        `require_observation` 설정이 참이면 사진으로 목표를 찾고, 거짓이면 상태 이동만 시험한다.
+
+        Raises:
+            ValueError: 진행 주기나 인식 제한 시간이 0 이하인 경우. 인식 제한 시간은
+                무한대처럼 셀 수 없는 값이어도 발생한다.
+        """
         super().__init__('task_manager')
         required: bool = self.declare_parameter('require_observation', False).value
         self.manager: TaskManager = TaskManager(
             temporary=not required,
             recognition_timeout_s=self.declare_parameter('recognition_timeout_s', 3.0).value,
-            max_age_s=self.declare_parameter('max_frame_age_s', 1.0).value,
+            max_age_s=self.declare_parameter('max_frame_age_s', 2.0).value,
         )
         self.camera: Client | None = (
             self.create_client(ObserveStandby, '/standby/observe') if required else None)
@@ -51,7 +69,17 @@ class TaskManagerNode(Node):
         )
 
     def on_goal(self, request: ExecuteTask.Goal) -> GoalResponse:
-        """실행 콜백이 시작되기 전부터 다른 요청을 차단한다."""
+        """새 작업 요청을 받을지 정한다.
+
+        실행이 시작되기 전부터 바쁨으로 표시해 다른 요청이 끼어들지 못하게 한다.
+
+        Args:
+            request: 실행할 회차 번호가 담긴 요청. 예: `ExecuteTask.Goal(episode_id=1)`.
+
+        Returns:
+            받아들이면 `GoalResponse.ACCEPT`, 거절하면 `GoalResponse.REJECT`.
+            예: 다른 작업을 하는 중이면 `GoalResponse.REJECT`다.
+        """
         if self.busy or request.episode_id == 0:
             return GoalResponse.REJECT
         if self.camera is not None and not self.camera.service_is_ready():
@@ -61,9 +89,17 @@ class TaskManagerNode(Node):
 
     def _report(self, goal: ServerGoalHandle, previous: BehaviorState,
                 current: BehaviorState) -> None:
+        """상태가 바뀐 것을 작업을 요청한 쪽에 알린다.
+
+        Args:
+            goal: 진행 중인 작업 요청. 예: 1번 회차의 `ServerGoalHandle`.
+            previous: 바뀌기 전 상태. 예: `BehaviorState.STANDBY`(S0).
+            current: 바뀐 뒤 상태. 예: `BehaviorState.PRE_APPROACH`(S1).
+        """
         goal.publish_feedback(ExecuteTask.Feedback(
             previous_state=previous.value, current_state=current.value,
         ))
+        # S1로 출발할 때는 나중에 확인할 수 있도록 사용한 목표와 시각을 남긴다.
         t: StandbySample | None = self.manager.targets
         if current is BehaviorState.PRE_APPROACH and t is not None:
             self.get_logger().info(
@@ -73,7 +109,16 @@ class TaskManagerNode(Node):
                 f'pick_error_m={t.pick_error_m:.6f} place_error_m={t.place_error_m:.6f}')
 
     def _observe(self) -> tuple[StandbySample | None, str]:
-        """서비스 응답을 기다리는 동안에는 대기 상태를 유지한다."""
+        """관측 서비스에 요청을 보내거나, 앞서 보낸 요청의 답을 확인한다.
+
+        답을 기다리느라 멈추지 않으며, 한 번에 요청 하나만 보낸다.
+
+        Returns:
+            `(관측값, 실패 원인)`. 아직 답이 없으면 관측값은 `None`이고, 실패하지 않았으면
+            원인은 빈 문자열이다.
+            예: 요청을 막 보냈으면 `(None, '')`, 서비스가 꺼졌으면
+            `(None, 'observation service unavailable')`이다.
+        """
         if self.camera is None or self.manager.state is not BehaviorState.STANDBY:
             return None, ''
         if not self.camera.service_is_ready():
@@ -104,7 +149,14 @@ class TaskManagerNode(Node):
             return None, f'observation failed: {error}'
 
     def _tick(self, goal: ServerGoalHandle, done: Future) -> None:
-        """관측 응답이 도착한 틱에도 취소를 먼저 처리한다."""
+        """일정한 주기마다 작업을 한 단계 진행한다.
+
+        관측 결과가 함께 도착했더라도 취소 요청을 먼저 처리한다.
+
+        Args:
+            goal: 진행 중인 작업 요청. 예: 1번 회차의 `ServerGoalHandle`.
+            done: 작업이 끝났음을 알리는 신호. 예: 기다리는 중인 `Future()`이며, 끝나면 `True`를 넣는다.
+        """
         if done.done():
             return
         if goal.is_cancel_requested:
@@ -124,7 +176,17 @@ class TaskManagerNode(Node):
             done.set_result(True)
 
     async def execute_callback(self, goal: ServerGoalHandle) -> ExecuteTask.Result:
-        """관측 호출이 지연되어도 단일 실행기에서 취소 요청을 처리한다."""
+        """작업 하나를 끝까지 실행하고 결과를 돌려준다.
+
+        관측이 늦어지거나 시뮬레이션이 멈춰도 취소 요청을 처리할 수 있다.
+
+        Args:
+            goal: 받아들인 작업 요청. 예: 1번 회차의 `ServerGoalHandle`.
+
+        Returns:
+            마지막 상태와 설명. 예: 정상으로 끝나면 `final_state`는 `'S10'`, `message`는
+            `'completed'`이고, 취소되면 `message`는 `'canceled'`다.
+        """
         # 시뮬레이션이 멈춰 있어도 취소 요청을 확인한다.
         self.manager.start(goal.request.episode_id)
         self.goal_time_s = self.get_clock().now().nanoseconds * 1e-9

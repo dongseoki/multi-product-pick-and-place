@@ -63,7 +63,7 @@ def test_cancel_prevents_next_step() -> None:
 
 @pytest.mark.parametrize("bad", [
     None, replace(VALID, episode_id=2), replace(VALID, captured_s=10.0),
-    replace(VALID, now_s=11.251), replace(VALID, captured_s=10.6),
+    replace(VALID, now_s=12.251), replace(VALID, captured_s=10.6),
     replace(VALID, targets_valid=False), replace(VALID, joints_ready=False),
     replace(VALID, pick_error_m=0.0021), replace(VALID, place_error_m=0.0021),
     replace(VALID, pick_m=(float("nan"), 0, 0)), replace(VALID, generation=0),
@@ -90,6 +90,21 @@ def test_reobserve_before_s1(bad: StandbySample | None) -> None:
     assert accepted == (BehaviorState.STANDBY, BehaviorState.PRE_APPROACH)
     assert targets == VALID
     assert manager.targets is None and manager.session is None
+
+
+def test_accept_frame_at_default_age_limit() -> None:
+    """찍은 지 정확히 기본 한도인 2초가 된 영상까지는 사용해 S1로 넘어간다."""
+    # Given: 기본 설정으로 시작한 첫 회차와 2초 전에 찍은 영상
+    manager = TaskManager()
+    manager.start(1)
+    sample = replace(VALID, captured_s=10.25, now_s=12.25)
+
+    # When: 관측 전달
+    transition = manager.step(sample)
+
+    # Then: 다시 찍지 않고 목표를 채택
+    assert transition == (BehaviorState.STANDBY, BehaviorState.PRE_APPROACH)
+    assert manager.targets == sample
 
 
 @pytest.mark.parametrize(("sample", "error", "reason"), [

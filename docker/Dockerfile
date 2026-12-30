@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-jazzy-ament-copyright ros-jazzy-ament-flake8 ros-jazzy-ament-pep257 \
     ros-jazzy-forward-command-controller ros-jazzy-joint-state-broadcaster \
     ros-jazzy-mujoco-ros2-control ros-jazzy-robot-state-publisher \
+    ros-jazzy-xacro \
     && rm -rf /var/lib/apt/lists/*
 
 ARG USER_UID=1000

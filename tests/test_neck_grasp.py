@@ -2,7 +2,7 @@
 
 import pytest
 
-from check_neck_grasp import Trial, is_finger_neck_contact
+from check_neck_grasp import Trial, is_finger_neck_contact, replay_index
 
 
 @pytest.mark.parametrize("link", ["gripper_left1", "gripper_right1"])
@@ -43,3 +43,39 @@ def test_other_contacts_keep_first_time_in_correct_category(part, link, allowed)
     expected = {(part, link): 0.1}
     assert trial.allowed_secondary == (expected if allowed else {})
     assert trial.forbidden == ({} if allowed else expected)
+
+
+@pytest.mark.parametrize("changes, passed", [
+    ({}, True),
+    ({"forbidden": {("bottle_body", "gripper_left1"): 0.5}}, False),
+    ({"two_finger_hold": 9}, False),
+    ({"support_hold_steps": 1}, False),
+    ({"hold_lift_m": 0.019}, False),
+    ({"hold_steps": 0, "two_finger_hold": 0}, False),
+])
+def test_trial_passes_only_when_every_condition_holds(changes: dict[str, object], passed: bool) -> None:
+    """유지 구간의 조건을 하나라도 어기면 파지 시험을 실패로 판정한다."""
+    # Given: 모든 조건을 만족하는 기록에서 한 가지만 바꾼 시험 기록
+    values: dict[str, object] = {
+        "hold_lift_m": 0.020, "hold_steps": 10, "two_finger_hold": 10, "support_hold_steps": 0,
+    }
+    trial = Trial(**(values | changes))
+
+    # When: 최종 판정 확인
+    result = trial.passed
+
+    # Then: 모든 조건을 만족한 기록만 통과
+    assert result is passed
+
+
+@pytest.mark.parametrize("elapsed_s, index", [(0.0, 0), (1.0, 0), (5.0, 100), (12.0, 230), (17.2, 100)])
+def test_replay_pauses_slows_down_and_repeats(elapsed_s: float, index: int) -> None:
+    """재생은 처음과 끝에서 멈추고 4배 느리게 진행한 뒤 12.2초마다 되풀이한다."""
+    # Given: 10 ms 간격으로 기록한 2.3초짜리 시험의 장면 231개
+    frame_count = 231
+
+    # When: 재생을 시작하고 지난 시간에 맞는 장면 번호 계산
+    result = replay_index(elapsed_s, frame_count)
+
+    # Then: 멈춤, 느린 재생, 반복을 반영한 장면 번호가 나옴
+    assert result == index
