@@ -8,10 +8,12 @@
 
 #include <mujoco_ros2_control_plugins/mujoco_ros2_control_plugins_base.hpp>
 #include <pluginlib/class_list_macros.hpp>
+#include <multi_ppp_interfaces/srv/capture_scene.hpp>
 #include <multi_ppp_interfaces/srv/check_standby.hpp>
 
 namespace multi_ppp
 {
+using Capture = multi_ppp_interfaces::srv::CaptureScene;
 using Check = multi_ppp_interfaces::srv::CheckStandby;
 using Plugin = mujoco_ros2_control_plugins::MuJoCoROS2ControlPluginBase;
 
@@ -46,6 +48,15 @@ public:
       }
     }
     qpos_.resize(model->nq);
+    // Preallocate once. Only the virtual camera adapter reads this simulation state.
+    frame_.qpos.resize(model->nq);
+    frame_.qvel.resize(model->nv);
+    camera_ = node->create_service<Capture>(
+      "/simulation/capture_scene",
+      [this](const Capture::Request::SharedPtr, Capture::Response::SharedPtr result) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        *result = frame_;
+      });
     service_ = node->create_service<Check>(
       "/simulation/check_standby",
       [this](const Check::Request::SharedPtr request, Check::Response::SharedPtr result) {
@@ -58,6 +69,8 @@ public:
   {
     std::lock_guard<std::mutex> lock(mutex_);
     ++generation_;
+    frame_.generation = 0;
+    start_s_ = 0;
     std::copy_n(data->qpos, model_->nq, qpos_.begin());
     std::copy_n(data->mocap_pos, 3, box_.begin());
     std::copy_n(data->mocap_quat, 4, rotation_.begin());
@@ -74,7 +87,19 @@ public:
 
   void pre_step(mjData * data) override
   {
+    // Never block the physics thread waiting for the camera service.
+    std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
+    if (lock.owns_lock()) {
+      frame_.generation = generation_;
+      frame_.time_s = data->time;
+      std::copy_n(data->qpos, model_->nq, frame_.qpos.begin());
+      std::copy_n(data->qvel, model_->nv, frame_.qvel.begin());
+      std::copy_n(data->mocap_pos, 3, frame_.box_position.begin());
+      std::copy_n(data->mocap_quat, 4, frame_.box_rotation.begin());
+    }
     if (first_step_ != Pending) {return;}
+    // The environment advances exactly one step before it starts recognition.
+    start_s_ = data->time + model_->opt.timestep;
     // A stale controller write must not drive the first step after a reset.
     if (!matches(hold_, data->ctrl)) {
       std::copy(hold_.begin(), hold_.end(), data->ctrl);
@@ -84,7 +109,11 @@ public:
     }
   }
 
-  void cleanup() override {service_.reset();}
+  void cleanup() override
+  {
+    camera_.reset();
+    service_.reset();
+  }
 
 private:
   template<typename Values>
@@ -105,6 +134,7 @@ private:
     std::copy_n(box_.begin(), 2, result.box_xy.begin());
     result.command = hold_;
     result.first_step_checked = first_step_ == Valid;
+    result.start_s = start_s_.load();
     if (!generation_ || key < 0) {
       result.reason = "missing reset or keyframe";
     } else if (!stationary_ || !hold_valid_ || first_step_ == Stale) {
@@ -130,6 +160,9 @@ private:
   std::vector<double> qpos_;
   std::array<double, 3> box_{};
   std::array<double, 4> rotation_{};
+  std::atomic<double> start_s_{0};
+  Capture::Response frame_;
+  rclcpp::Service<Capture>::SharedPtr camera_;
   rclcpp::Service<Check>::SharedPtr service_;
 };
 }  // namespace multi_ppp

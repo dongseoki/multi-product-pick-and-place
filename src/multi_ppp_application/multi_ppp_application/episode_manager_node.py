@@ -1,5 +1,6 @@
 """회차 정책과 ExecuteTask 액션 클라이언트를 연결한다."""
 
+from enum import auto, Enum
 import logging
 from math import isfinite
 from time import monotonic
@@ -7,41 +8,61 @@ from time import monotonic
 from action_msgs.msg import GoalStatus
 from multi_ppp_interfaces.action import ExecuteTask
 from rclpy.action import ActionClient
+from rclpy.action.client import ClientGoalHandle
 from rclpy.node import Node
 from rclpy.task import Future
 
 from .behavior_state import BehaviorState
 from .episode_manager import EpisodeManager, TEMPORARY_OBSERVATION
 from .simulation_environment import SimulationEnvironment
+from .standby_observer import StandbyObserver
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
+# 첫 GL 컨텍스트와 모델 로딩은 회차 리셋과 별도로 벽시계 30초까지 기다린다.
+CAMERA_STARTUP_TIMEOUT_S: float = 30.0
+
+
+class Preparation(Enum):
+    """초기 로딩과 회차별 리셋의 제한시간 및 중복 호출을 구분한다."""
+
+    IDLE = auto()
+    CAMERA = auto()
+    WAITING = auto()
+    RESETTING = auto()
 
 
 class EpisodeManagerNode(Node):
     """목표 수락과 작업 결과를 비동기로 받아 한 회차씩 실행한다."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """작업 서버와 회차 실행 제한을 설정한다."""
         super().__init__('episode_manager')
-        self.manager = EpisodeManager(
+        # 회차 설정과 환경 어댑터를 준비한다.
+        self.manager: EpisodeManager = EpisodeManager(
             self.declare_parameter('episode_count', 10).value,
             self.declare_parameter('start_episode_id', 1).value,
         )
-        self.interval = self.declare_parameter('episode_interval_s', 0.0).value
+        self.interval: float = self.declare_parameter('episode_interval_s', 0.0).value
         if not isfinite(self.interval) or self.interval < 0:
             raise ValueError('episode_interval_s must be finite and nonnegative')
-        layouts = self.declare_parameter('layouts_file', '').value
-        self.environment = SimulationEnvironment(self, layouts) if layouts else None
-        self.wait_started = None
-        self.preparing = False
-        self.pending_reset = False
-        self.timeout = self.declare_parameter('timeout_s', 10.0).value
+        layouts: str = self.declare_parameter('layouts_file', '').value
+        self.environment: SimulationEnvironment | None = (
+            SimulationEnvironment(self, layouts) if layouts else None
+        )
+        self.observer: StandbyObserver | None = (
+            StandbyObserver(self, self.environment) if self.environment else None
+        )
+        # 회차 간 대기와 Action 응답 제한은 벽시계 기준이다.
+        self.wait_started: float | None = None
+        self.preparation: Preparation = Preparation.IDLE
+        self.deadline: float = 0.0
+        self.timeout: float = self.declare_parameter('timeout_s', 10.0).value
         if self.timeout <= 0:
             raise ValueError('timeout_s must be positive')
-        self.client = ActionClient(self, ExecuteTask, 'execute_task')
-        self.completion = Future()
-        self.goal = None
-        self.canceling = False
+        self.client: ActionClient = ActionClient(self, ExecuteTask, 'execute_task')
+        self.completion: Future = Future()
+        self.goal: ClientGoalHandle | None = None
+        self.canceling: bool = False
 
     def start(self):
         """서버 준비를 확인한 뒤 첫 요청을 보낸다."""
@@ -51,7 +72,7 @@ class EpisodeManagerNode(Node):
         self.create_timer(0.05, self._check_timeout)
         self._start_episode()
 
-    def _start_episode(self):
+    def _start_episode(self) -> None:
         self.manager.start_episode()
         self.goal = None
         if self.environment is None:
@@ -59,25 +80,46 @@ class EpisodeManagerNode(Node):
             self._send_task_goal()
             return
         # 1. 환경 초기화: 이전 회차의 관측을 비우고 타이머에서 _prepare()를 호출한다.
+        self.observer.reset()
         self.environment.observation = None
-        self.preparing = True
-        self.deadline = monotonic() + self.timeout
+        self.preparation = Preparation.CAMERA
+        self.deadline = monotonic() + CAMERA_STARTUP_TIMEOUT_S
 
-    async def _prepare(self):
+    def _poll_preparation(self) -> None:
+        """최초 렌더러 준비가 끝나면 회차별 환경 준비 제한을 적용한다."""
+        if self.preparation is Preparation.CAMERA:
+            if not self.observer.camera.done():
+                if monotonic() >= self.deadline:
+                    self._fail('camera startup timeout')
+                return
+            self.preparation = Preparation.WAITING
+            self.deadline = monotonic() + self.timeout
+        if monotonic() >= self.deadline:
+            self._fail('initialization timeout')
+        elif self.preparation is Preparation.WAITING and self.environment.connected():
+            self.preparation = Preparation.RESETTING
+            self.executor.create_task(self._prepare)
+
+    async def _prepare(self) -> None:
         try:
+            if not self.observer.ready():
+                return
             # SimulationEnvironment.prepare()가 물리 진행을 멈추고 ResetWorld로 대기 자세를 복원한다.
             # 2. 물체 배치: 같은 리셋에서 런처의 prepare_scene()이 만든 회차별 키프레임으로
             #    투입 병과 박스, 기존 병 3개를 예정 위치에 놓는다.
             # 3. 환경 준비 확인: CheckStandby로 배치·대기 자세·그리퍼 열림과 첫 스텝 명령을
             #    검증한다. 제어기 활성화 대기 중에는 요청을 보류하고 초기화 오류는 S11로 보낸다.
             if await self.environment.prepare(self.manager.episode_id):
-                self.preparing = False
+                self.manager.record_start(self.environment.observation.start_s)
+                self.observer.episode = self.manager.episode_id
+                self.preparation = Preparation.IDLE
                 self._send_task_goal()
         except Exception as error:
             if not self.completion.done():
                 self._fail(f'initialization failed: {error}')
         finally:
-            self.pending_reset = False
+            if self.preparation is Preparation.RESETTING:
+                self.preparation = Preparation.WAITING
 
     def _send_task_goal(self):
         episode = self.manager.episode_id
@@ -107,16 +149,24 @@ class EpisodeManagerNode(Node):
                 episode, feedback.previous_state, feedback.current_state,
             )
 
-    def _on_result(self, episode, response):
+    def _on_result(
+        self, episode: int, response: ExecuteTask.Impl.GetResultService.Response,
+    ) -> None:
+        # 종료된 회차의 응답을 무시하고 현재 회차의 영상 작업을 정리한다.
         if self.completion.done() or episode != self.manager.episode_id:
             return
+        if self.observer:
+            self.observer.reset()
         if self.canceling:
             if response.status == GoalStatus.STATUS_CANCELED:
                 self._fail('task timeout, cancel confirmed')
             else:
                 self._fail('task timeout, cancellation not confirmed')
             return
+        # S11에서 끝난 회차는 원인만 보관하고 정상 결과를 저장하지 않는다.
         if response.status != GoalStatus.STATUS_SUCCEEDED:
+            if response.result.final_state == BehaviorState.STOP.value:
+                self.manager.abort_initialization(response.result.message)
             self._fail(f'task failed: {response.result.message}')
         else:
             try:
@@ -160,7 +210,7 @@ class EpisodeManagerNode(Node):
             # 불합격도 판정과 기록을 마쳤으면 정상 종료한다.
             self.completion.set_result(0)
 
-    def _check_timeout(self):
+    def _check_timeout(self) -> None:
         if self.completion.done():
             return
         if self.wait_started is not None:
@@ -170,12 +220,8 @@ class EpisodeManagerNode(Node):
                 self.wait_started = None
                 self._start_episode()
             return
-        if self.preparing:
-            if monotonic() >= self.deadline:
-                self._fail('initialization timeout')
-            elif not self.pending_reset and self.environment.connected():
-                self.pending_reset = True
-                self.executor.create_task(self._prepare)
+        if self.preparation is not Preparation.IDLE:
+            self._poll_preparation()
             return
         if monotonic() < self.deadline:
             return
@@ -195,11 +241,11 @@ class EpisodeManagerNode(Node):
         self.deadline = monotonic() + self.timeout
         self.goal.cancel_goal_async()
 
-    def _fail(self, reason):
+    def _fail(self, reason: str) -> None:
         if self.environment is not None:
             self.environment.stop()
-        if self.preparing:
-            state = self.manager.abort_initialization(reason)
+        if self.preparation is not Preparation.IDLE:
+            state: BehaviorState = self.manager.abort_initialization(reason)
             logger.error('episode=%s from=S0 to=%s reason=%s', self.manager.episode_id,
                          state.value, reason)
         else:

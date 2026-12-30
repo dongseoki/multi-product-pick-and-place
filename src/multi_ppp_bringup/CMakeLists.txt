@@ -31,4 +31,13 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../scenes/"
   DESTINATION share/${PROJECT_NAME}/scenes
 )
 
+# Reuse the exact camera, calibration and detector modules exercised by the v0 tests.
+set(VISION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
+install(FILES "${VISION_DIR}/rgb_camera.py" "${VISION_DIR}/calibration.py"
+  "${VISION_DIR}/vision_targets.py"
+  DESTINATION share/${PROJECT_NAME}/python/src)
+get_filename_component(UV_SITE "${CMAKE_CURRENT_SOURCE_DIR}/../../.venv/lib/python3.12/site-packages" ABSOLUTE)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/uv_site.txt" "${UV_SITE}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/uv_site.txt" DESTINATION share/${PROJECT_NAME})
+
 ament_package()

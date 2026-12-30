@@ -310,6 +310,9 @@ class Camera:
         snap.time = self.data.time
         snap.qpos[:] = self.data.qpos
         snap.qvel[:] = self.data.qvel
+        # 런처 장면에서 박스는 mocap 바디이므로 qpos만으로는 현재 위치가 복원되지 않는다.
+        snap.mocap_pos[:] = self.data.mocap_pos
+        snap.mocap_quat[:] = self.data.mocap_quat
         mj.mj_forward(self.model, snap)
         self.renderer.update_scene(snap, camera=camera_id, scene_option=self.options)
         joints = JointSample(snap.time, snap.qpos[self.q], snap.qvel[self.v])

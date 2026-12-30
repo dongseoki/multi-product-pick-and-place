@@ -1,7 +1,11 @@
 """독립된 ROS 도메인에서 설치된 실행 파일과 Action 계약을 검증한다."""
 
 from contextlib import contextmanager
+import csv
+from itertools import count
+from math import dist
 import os
+from pathlib import Path
 import re
 import shutil
 import signal
@@ -14,10 +18,14 @@ pytestmark = pytest.mark.skipif(shutil.which("ros2") is None, reason="ROS 2 환�
 RUN = ["ros2", "run", "multi_ppp_application"]
 
 
+# 직전 시험에서 종료 중인 Action 서버를 다음 클라이언트가 발견하지 않도록 분리한다.
+_DOMAINS: count = count(os.getpid())
+
+
 @pytest.fixture(autouse=True)
-def isolated_domain(monkeypatch, tmp_path):
+def isolated_domain(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("ROS_DOMAIN_ID", str(20 + os.getpid() % 70))
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(20 + next(_DOMAINS) % 70))
     monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
     monkeypatch.setenv("PPP_LOG_LEVEL", "INFO")
     monkeypatch.delenv("PPP_LOG_FILE", raising=False)
@@ -44,17 +52,21 @@ def process(command, path):
                     child.wait()
 
 
-def wait_for(child, path, text):
-    deadline = time.monotonic() + 25
+def wait_for(child: subprocess.Popen, path: Path, text: str) -> None:
+    deadline = time.monotonic() + 45
     while child.poll() is None and time.monotonic() < deadline:
-        if text in path.read_text():
+        output = path.read_text()
+        if text in output:
             return
+        if "Episode batch stopped" in output and text != "exit code 1":
+            pytest.fail(output)
         time.sleep(0.05)
     pytest.fail(path.read_text())
 
 
-def check_episodes(output, episode_count=10):
-    expected = []
+def check_episodes(output: str, episode_count: int = 10) -> None:
+    # 카메라 진단 로그를 제외하고 회차 전이만 대조한다.
+    expected: list[str] = []
     for episode in range(1, episode_count + 1):
         expected.append(f"episode={episode} start")
         expected.extend(
@@ -64,8 +76,9 @@ def check_episodes(output, episode_count=10):
         expected.append(f"episode={episode} from=S10 to=S12")
         next_state = "S13" if episode == episode_count else "S0"
         expected.append(f"episode={episode} from=S12 to={next_state}")
-    assert re.findall(r"episode=.*", output) == expected, output
-    events = []
+    assert re.findall(r"episode=\d+ (?:start|end|from=.*)", output) == expected, output
+    # 임시 집계가 인식 시작 시각과 섞이지 않았는지 확인한다.
+    events: list[str] = []
     if episode_count == 10:
         events.append("event=judgment trials=10 seated=10 prohibited=False passed=True")
     events.extend(
@@ -80,24 +93,61 @@ def check_episodes(output, episode_count=10):
     assert output.index(expected[-1]) < output.index(events[0])
 
 
-def test_launch_keeps_task_server_alive(tmp_path, monkeypatch):
+def saved_layouts(output: str) -> Path:
+    """현재 런처가 생성한 실행 장면 옆의 배치표를 찾는다."""
+    match: re.Match[str] | None = re.search(r"event=layouts_saved path=(.+)", output)
+    assert match
+    return Path(match[1])
+
+
+def check_targets(output: str) -> None:
+    """회차별 시각을 대조하고 시험 측에서만 예정 배치와 RGB 목표를 비교한다."""
+    with saved_layouts(output).open() as stream:
+        planned: list[dict[str, str]] = list(csv.DictReader(stream))
+    starts = re.findall(r"event=auto_start trial_id=(\d+) t_start_s=([\d.]+)", output)
+    targets = re.findall(
+        r"event=targets_ready trial_id=(\d+) generation=(\d+) t_start_s=([\d.]+) "
+        r"captured_s=([\d.]+) now_s=([\d.]+) pick_m=\(([^)]+)\) place_m=\(([^)]+)\) "
+        r"pick_error_m=([\d.]+) place_error_m=([\d.]+)", output)
+    assert len(starts) == len(targets) == len(planned)
+    for index, (row, start, target) in enumerate(zip(planned, starts, targets), 1):
+        # 회차별 준비 후 촬영과 초기 인식 제한을 검증한다.
+        trial, generation, begin, captured, now, pick, place, ep, eb = target
+        assert (trial, begin) == start and trial == row["episode_id"]
+        assert int(generation) == index
+        assert float(begin) < float(captured) <= float(now) < float(begin) + 3
+        assert float(now) - float(captured) <= 1.000001
+
+        # 임의 배치에서의 실제 좌표 오차와 검출기 자체의 추정 오차를 각각 확인한다.
+        pickup = (float(row["pickup_x"]), float(row["pickup_y"]), 0.118)
+        empty = (float(row["box_x"]) + 0.035, float(row["box_y"]) - 0.035, 0.123)
+        assert dist(map(float, pick.split(",")), pickup) <= 0.002
+        assert dist(map(float, place.split(",")), empty) <= 0.002
+        assert 0 <= float(ep) <= 0.002 and 0 <= float(eb) <= 0.002
+
+
+def test_launch_keeps_task_server_alive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """런치 실행이 10회 배치 완료 뒤에도 task 서버를 유지하고 후속 runner 실행을 처리한다."""
-    # Given: 헤드리스 런치 출력 경로와 추가 회차 로그 파일 경로 준비
+    # Given: 저사양 CI에서도 동일한 시뮬레이션 시간 기준으로 검증하도록 반속 실행
     path = tmp_path / "launch.txt"
     log_path = tmp_path / "episodes.log"
 
     # When: 런치를 기동해 초기 10회 배치와 컨트롤러 활성화를 기다린 뒤 episode_runner 재실행
     with process(["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
-                  "headless:=true"], path) as child:
+                  "headless:=true", "sim_speed_factor:=0.5"], path) as child:
         wait_for(child, path, "event=batch_completed mode=temporary trials=10 passed=True")
         initial_output = path.read_text()
         wait_for(child, path, "Configured and activated arm_position_controller")
         server_alive = child.poll() is None
         monkeypatch.setenv("PPP_LOG_FILE", str(log_path))
-        result = subprocess.run(RUN + ["episode_runner"], capture_output=True, text=True, timeout=20)
+        result = subprocess.run(
+            RUN + ["episode_runner", "--ros-args", "-p",
+                   f"layouts_file:={saved_layouts(initial_output)}"],
+            capture_output=True, text=True, timeout=45)
 
     # Then: 초기·후속 10회 배치 로그가 모두 계약과 일치하고 런치에 예외가 없음
     check_episodes(initial_output)
+    check_targets(initial_output)
     assert initial_output.count("event=standby_ready") == 10
     assert re.findall(r"event=standby_ready trial_id=(\d+) generation=(\d+)", initial_output) == [
         (str(index), str(index)) for index in range(1, 11)
@@ -111,12 +161,12 @@ def test_launch_keeps_task_server_alive(tmp_path, monkeypatch):
     assert "Configured and activated arm_position_controller" in final_output
 
 
-def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path):
+def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path: Path) -> None:
     """런치 실행 시 v0 장면, controller_manager, /joint_states 토픽과 점검 회차가 정상 동작한다."""
-    # Given: 2회차 점검 모드 헤드리스 런치 명령과 출력 경로 준비
+    # Given: 동일한 시뮬레이션 시간 기준을 사용하는 반속 2회차 점검 명령과 출력 경로 준비
     path = tmp_path / "mujoco-launch.txt"
     command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
-               "headless:=true", "episode_count:=2"]
+               "headless:=true", "episode_count:=2", "sim_speed_factor:=0.5"]
 
     # When: 런치를 기동하고 배치 완료 및 컨트롤러 활성화 후 노드 목록과 /joint_states 조회
     with process(command, path) as child:
@@ -300,7 +350,7 @@ def test_node_distinguishes_failed_judgment_from_incomplete_batch(missing_record
         rclpy.try_shutdown()
 
 
-def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path):
+def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path: Path) -> None:
     """저장한 7~9회차 A→B→A와 대기 간격을 확인하고 틀린 배치 요청은 S11에서 차단한다."""
     # Given: 투입대와 벨트 양쪽 경계, 중간 대기시간을 포함한 재생 요청 준비
     a = "0.184,-0.074,0.043,0.183"
@@ -311,7 +361,7 @@ def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path):
     path = tmp_path / "launch.txt"
     command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
                "headless:=true", "episode_count:=3", "start_episode_id:=7",
-               "episode_interval_s:=0.5", f"layouts_file:={table}"]
+               "episode_interval_s:=0.5", "sim_speed_factor:=0.5", f"layouts_file:={table}"]
 
     # When: 같은 시뮬레이터에서 세 회차를 연속 실행
     with process(command, path) as child:
@@ -319,6 +369,7 @@ def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path):
         output = path.read_text()
 
         # Then: 실제 리셋 상태의 좌표·세대·그리퍼 명령이 각 회차와 일치하고 간격이 적용됨
+        check_targets(output)
         waits = re.findall(r"event=interval_complete waited_s=([0-9.]+)", output)
         assert len(waits) == 2 and all(float(wait) >= 0.5 for wait in waits)
         assert output.count("event=standby_ready") == 3
@@ -332,6 +383,7 @@ def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path):
         assert "episode=9 from=S12 to=S13" in output
 
         # Given: 7회차의 실제 키프레임과 다른 예상 좌표 준비
+        table = saved_layouts(output).with_name("mismatch.csv")
         table.write_text(header + f"7,{b}\n")
 
         # When: 거짓 배치표를 가진 회차 노드에서 동일 장면에 초기화 요청
@@ -347,3 +399,105 @@ def test_replay_resets_live_scene_and_rejects_mismatch(tmp_path):
     assert not re.search(r"from=S0 to=S1\b", failed.stderr)
     assert "event=standby_ready" not in failed.stderr
     assert "from=S10" not in failed.stderr
+
+
+def test_stale_frames_stop_batch(tmp_path: Path) -> None:
+    """실제 RGB 처리 지연보다 짧은 유효 시간을 주면 S1 대신 S11에서 배치를 중지한다."""
+    # Given: 1 ms 이내의 영상만 유효한 두 회차 런처
+    path = tmp_path / "stale.txt"
+    command = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
+               "headless:=true", "episode_count:=2", "max_frame_age_s:=0.001",
+               "recognition_timeout_s:=1.2"]
+
+    # When: 첫 회차 시작 후 인식 제한 초과까지 대기
+    with process(command, path) as child:
+        wait_for(child, path, "exit code 1")
+        output = path.read_text()
+
+    # Then: S11 원인만 기록하고 정상 전이, 성공 저장, 다음 회차를 차단
+    assert output.count("event=auto_start") == 1
+    assert "Traceback" not in output
+    assert "episode=1 from=S0 to=S11" in output and "initial recognition timeout" in output
+    assert not re.search(r"from=S0 to=S1\b", output)
+    assert "event=targets_ready" not in output and "event=trial_diagnostic" not in output
+    assert "episode=2 start" not in output and "event=batch_completed" not in output
+
+
+def test_observation_rpc_timeout_without_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+    """관측 서비스의 응답이 끊겨도 시뮬레이션 시각이 제한에 도달하면 S11로 간다."""
+    from unittest.mock import Mock
+
+    from multi_ppp_application.behavior_state import BehaviorState
+    from multi_ppp_application.task_manager_node import TaskManagerNode
+    import rclpy
+    from rclpy.task import Future
+
+    # Given: 작업 수락 직후 관측 요청을 보냈으나 응답이 없는 노드
+    rclpy.init()
+    node = TaskManagerNode()
+    try:
+        node.manager.temporary = False
+        node.manager.start(1)
+        node.goal_time_s = 5.0
+        node.camera = Mock()
+        node.camera.service_is_ready.return_value = True
+        node.pending = Future()
+        clock = Mock(ros_time_is_active=True)
+        clock.now.return_value.nanoseconds = 8_000_000_000
+        monkeypatch.setattr(node, "get_clock", lambda: clock)
+        goal = Mock(is_cancel_requested=False)
+        done = Future()
+
+        # When: 첫 응답 없이 시뮬레이션 시간이 3초 지난 상태에서 한 번 처리
+        node._tick(goal, done)
+
+        # Then: 응답 대기를 종료하고 중단 원인을 남김
+        assert done.done() and node.manager.state == BehaviorState.STOP
+        assert node.manager.failure == "initial recognition timeout"
+    finally:
+        node.server.destroy()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+def test_camera_loading_has_its_own_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """첫 렌더러가 12초 뒤 준비돼도 회차 초기화에는 온전한 10초를 부여한다."""
+    from unittest.mock import Mock
+
+    from multi_ppp_application import episode_manager_node as module
+    import rclpy
+
+    # Given: 첫 회차의 카메라와 제어기 연결을 기다리는 노드
+    clock = Mock(return_value=0.0)
+    monkeypatch.setattr(module, "monotonic", clock)
+    rclpy.init()
+    node = module.EpisodeManagerNode()
+    try:
+        node.observer = Mock()
+        node.observer.camera.done.return_value = False
+        node.environment = Mock()
+        node.environment.connected.return_value = False
+        node._start_episode()
+
+        # When: 초기화 제한을 넘긴 시점까지 카메라가 로딩 중이다가 준비 완료
+        clock.return_value = 12.0
+        node._check_timeout()
+        node.observer.camera.done.return_value = True
+        node._check_timeout()
+
+        # Then: 자동 시작 시각을 기록하기 전에 회차별 제한시간을 새로 계산
+        assert not node.completion.done() and not node.manager.start_times
+        assert node.deadline == 22.0
+
+        # When: 제어기 연결이 새 제한까지 지연됨
+        clock.return_value = 22.0
+        node._check_timeout()
+
+        # Then: 환경 초기화 시간 초과로 배치 중단
+        assert node.completion.result() == 1
+        assert node.manager.initialization_error == "initialization timeout"
+        node.environment.stop.assert_called_once()
+    finally:
+        node.client.destroy()
+        node.destroy_node()
+        rclpy.try_shutdown()

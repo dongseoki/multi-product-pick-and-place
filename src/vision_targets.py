@@ -62,7 +62,9 @@ class Target:
         return self.position_m is not None and 0 <= self.error_m <= LIMIT
 
 
-def _detect_cap_centers(rgb, view: View, floor):
+def _detect_cap_centers(
+    rgb: np.ndarray, view: View, floor: float,
+) -> list[tuple[np.ndarray, float]]:
     """밝은 빨간색 뚜껑의 윤곽에서 실제 중심과 수평 오차를 추정한다.
 
     Args:
@@ -81,7 +83,8 @@ def _detect_cap_centers(rgb, view: View, floor):
         투입부에서는 _detect_cap_centers(frame.rgb, view, PICK_FLOOR)로 호출한다.
         색상·채도·명도(HSV)가 각각 0~8, 65~255, 200~255인 픽셀을
         남긴다. 투입부 영상은 양옆에 보이는 배치부 병을 제외하기 위해
-        좌우에서 너비의 1/4씩을 가린다.
+        좌우에서 너비의 1/4씩을 가린다. 박스 이동으로 이 영역 안에 들어온
+        배치부 병은 역투영 후 베이스 Y 부호로 구분한다.
 
         외곽선 점이 20개 이상이면 각 픽셀을 z = floor + CAP_HEIGHT인
         뚜껑 윗면에 역투영한다. 이 평면에서 최소 외접원(Minimum Enclosing
@@ -105,13 +108,14 @@ def _detect_cap_centers(rgb, view: View, floor):
             NumPy 분위수
             https://numpy.org/doc/stable/reference/generated/numpy.quantile.html
     """
+    # 빨간 뚜껑 후보를 영상에서 분리한다.
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     mask = cv2.inRange(hsv, (0, 65, 200), (8, 255, 255))
     if floor == PICK_FLOOR:
         w = mask.shape[1]
         mask[:, : w // 4] = mask[:, 3 * w // 4 :] = 0
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    result = []
+    result: list[tuple[np.ndarray, float]] = []
     for contour in contours:
         if len(contour) < 20:
             continue
@@ -121,6 +125,9 @@ def _detect_cap_centers(rgb, view: View, floor):
         points = np.array([view.unproject_to_z_plane(p, z)[:2] for p in contour[:, 0]], np.float32)
         center, radius = cv2.minEnclosingCircle(points)
         if abs(radius - CAP_RADIUS) > LIMIT:
+            continue
+        # v0에서 투입대는 베이스 Y < 0, 박스는 Y > 0이다. 회차별 좌표는 사용하지 않는다.
+        if floor == PICK_FLOOR and center[1] >= 0:
             continue
         center = np.array(center)
         uv = view.project([*center, z])
@@ -132,7 +139,41 @@ def _detect_cap_centers(rgb, view: View, floor):
     return result
 
 
-def _refine_box_center(rgb, view, proposal):
+def _wall_offsets(
+    profile: np.ndarray, center: float, scale: float, span: int,
+) -> list[float]:
+    """한 축에서 설계 두께와 맞는 벽 경계의 위치 편차(m)를 구한다."""
+    # 예상 위치 근처에 충분히 긴 선이 여러 개면 가장 가까운 선을 택한다.
+    offsets: list[float] = []
+    peaks: np.ndarray = np.flatnonzero(profile >= 0.24 * span)
+    half_width_m = 0.0025  # v0의 벽 두께 5 mm
+    for wall in (-PITCH, 0, PITCH):
+        # 바깥쪽 선은 벨트나 그림자와 겹칠 수 있어 안쪽 선을 먼저 찾는다.
+        inside_offset: float | None = None
+        first_side = half_width_m if wall < 0 else -half_width_m
+        for side in (first_side, -first_side):
+            expected = center + scale * (wall + side)
+            indices: np.ndarray = peaks[abs(peaks - expected) <= LIMIT * scale]
+            if not len(indices):
+                if wall * side > 0:
+                    continue
+                raise ValueError("missing wall edge")
+            peak = indices[np.argmin(abs(indices - expected))]
+            offset: float = (peak - expected) / scale
+            if wall * side < 0:
+                inside_offset = offset
+            elif inside_offset is not None and abs(offset - inside_offset) > 1 / scale:
+                continue
+            offsets.append(offset)
+    # 벨트 끝에서는 외벽 바깥쪽 한 선까지 누락을 허용한다.
+    if len(offsets) < 5:
+        raise ValueError("missing outer walls")
+    return offsets
+
+
+def _refine_box_center(
+    rgb: np.ndarray, view: View, proposal: np.ndarray,
+) -> tuple[np.ndarray, float]:
     """박스 외벽과 칸막이의 경계선으로 박스 중심 추정치를 보정한다.
 
     Args:
@@ -162,9 +203,10 @@ def _refine_box_center(rgb, view, proposal):
 
         회색조 영상에서 Canny(20, 55)로 경계를 검출하고 열별로 경계
         픽셀 수를 센다. 전치 영상에도 같은 연산을 적용해 행별 분포를 얻는다.
-        각 예상 위치에서 ±2 mm 안의 최댓값이 0.24 * span 이상이어야 한다.
+        각 예상 위치에서 ±2 mm 안에 0.24 * span 이상인 가장 가까운 선을 쓴다.
         span은 한 칸 간격에 해당하는 픽셀 수다. 축마다 여섯 경계 중
-        외벽 바깥쪽 한 선까지만 누락을 허용한다.
+        외벽 바깥쪽 한 선까지만 누락을 허용한다. 안쪽 경계와의 거리가
+        설계 두께 5 mm에서 1 px보다 많이 벗어난 외곽선도 누락으로 본다.
 
             offset = (peak - expected) / scale
             shift = (median(offset_u), median(offset_v))
@@ -181,31 +223,17 @@ def _refine_box_center(rgb, view, proposal):
             NumPy 중앙값
             https://numpy.org/doc/stable/reference/generated/numpy.median.html
     """
+    # 병 세 개로 구한 초기 중심 주변에서 벽의 경계를 찾는다.
     uv = view.project([*proposal, WALL_TOP])
     scale = view.intrinsic[0, 0] / (view.origin[2] - WALL_TOP)
     edges = cv2.Canny(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), 20, 55)
     span = round(PITCH * scale)
     x, y = np.rint(uv).astype(int)
-    shifts = []
+    shifts: list[list[float]] = []
     for center, image, row in [(uv[0], edges, y), (uv[1], edges.T, x)]:
         profile = np.count_nonzero(image[row - span : row + span], axis=0)
-        offsets = []
-        for wall in (-PITCH, 0, PITCH):
-            for side in (-0.0025, 0.0025):
-                expected = center + scale * (wall + side)
-                indices = np.flatnonzero(
-                    abs(np.arange(len(profile)) - expected) <= 0.002 * scale
-                )
-                if not len(indices) or profile[indices].max() < 0.24 * span:
-                    # 벨트 끝에서는 외벽 바깥쪽 한 선이 배경에 묻힐 수 있다.
-                    if wall and wall * side > 0:
-                        continue
-                    raise ValueError("missing wall edge")
-                peak = indices[np.argmax(profile[indices])]
-                offsets.append((peak - expected) / scale)
-        if len(offsets) < 5:
-            raise ValueError("missing outer walls")
-        shifts.append(offsets)
+        shifts.append(_wall_offsets(profile, center, scale, span))
+    # 남은 다섯 선 이상으로 중심과 최대 잔차를 계산한다.
     shift = np.array([np.median(values) for values in shifts])
     error = (
         max(

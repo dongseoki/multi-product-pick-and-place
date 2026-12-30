@@ -391,3 +391,24 @@ def test_initialization_failure_stops_selected_episode_without_record():
     assert not manager.has_next_episode()
     assert not manager.finish_episode(episode, BehaviorState.FINALIZE, TEMPORARY_OBSERVATION)
     assert not manager.records
+
+
+def test_auto_start_once_per_active_episode() -> None:
+    """준비 후 시작 시각은 회차별로 한 번만 기록하며 임시 집계와 섞이지 않는다."""
+    # Given: 첫 회차를 준비한 관리자
+    manager = EpisodeManager()
+    episode: int = manager.start_episode()
+
+    # When: 잘못된 시각, 정상 시각, 중복 시각을 차례로 전달하고 회차 종료
+    with pytest.raises(ValueError):
+        manager.record_start(float("nan"))
+    manager.record_start(17.5)
+    with pytest.raises(RuntimeError):
+        manager.record_start(18.0)
+    manager.finish_episode(episode, BehaviorState.FINALIZE, TEMPORARY_OBSERVATION)
+
+    # Then: 원래 시각과 임시 결과를 따로 유지하며 종료 후 기록 차단
+    assert manager.start_times == {episode: 17.5}
+    assert manager.records[episode].trial_result.elapsed_s == 4.5
+    with pytest.raises(RuntimeError):
+        manager.record_start(20.0)

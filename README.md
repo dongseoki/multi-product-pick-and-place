@@ -51,7 +51,7 @@ uv run --locked python -m pytest -q tests/test_vision_targets.py -o log_cli=true
 
 ### ros2 launcher 실행
 
-런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면을 설치하려면 먼저 README Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. `PPP_LOG_FILE`은 프로젝트 회차 로그를, `ROS_LOG_DIR`은 ROS 2 노드 로그를 저장한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
+런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면과 RGB 검출기를 설치하려면 같은 개발 컨테이너의 저장소 루트에서 `uv sync --locked`와 Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. `PPP_LOG_FILE`은 프로젝트 회차 로그를, `ROS_LOG_DIR`은 ROS 2 노드 로그를 저장한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
 
 ```sh
 source /opt/ros/jazzy/setup.bash
@@ -74,7 +74,9 @@ ROS_LOG_DIR="$PWD/logs/ros" ros2 launch multi_ppp_bringup multi_ppp_launch.py \
   seed:=42 episode_count:=10 episode_interval_s:=3.0
 ```
 
-투입 병과 박스 안의 기존 병 3개가 회차별로 바뀌고 벨트와 로봇팔은 제자리에 유지된다. `event=standby_ready`가 각 회차의 준비 확인 기록이다. 7회차만 보려면 `start_episode_id:=7 episode_count:=1`을 사용한다. 현재 S1 진입과 안착 판정은 임시 동작이다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
+투입 병과 박스 안의 기존 병 3개가 회차별로 바뀌고 벨트와 로봇팔은 제자리에 유지된다. `event=standby_ready`가 각 회차의 준비 확인 기록이다. 7회차만 보려면 `start_episode_id:=7 episode_count:=1`을 사용한다. `event=auto_start`부터 시뮬레이션 시간을 재며, `event=targets_ready`에 두 RGB 병목 목표와 오차가 기록돼야 S1로 진입한다. S1 이후의 이동과 안착 판정은 임시 동작이다.
+
+S0 예비 설정은 `recognition_timeout_s:=3.0 max_frame_age_s:=1.0`이다. 렌더링이 느리면 `sim_speed_factor:=0.5`로 실행할 수 있다. 시뮬레이션 시간으로 판정하며 회차 간 대기는 벽시계 기준이다. S0가 사용하는 동기 촬영과 별도로 기존 5 Hz 카메라 토픽도 필요하면 `publish_camera_topics:=true`를 지정한다. 기본값은 중복 렌더링을 피하기 위해 `false`다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
 
 ### Docker 개발 환경에서 실행
 

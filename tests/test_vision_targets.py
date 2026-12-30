@@ -232,3 +232,33 @@ def test_detection_diagnostics(scene, caplog):
         rejected, = [m for m in caplog.messages if "reason=" in m]
         assert reason in rejected and "episode=7" in rejected
         assert "camera=pickup_view" in rejected and "array(" not in caplog.text
+
+
+def test_standby_pair_requires_synchronous_encoders(
+    scene: tuple[mj.MjModel, mj.MjData, Calibration],
+) -> None:
+    """고정 RGB 두 장의 회차와 시각, 촬영 당시의 관절 정지 여부를 함께 검사한다."""
+    from src.multi_ppp_application.multi_ppp_application.perception import estimate_pair
+
+    # Given: 두 카메라에서 같은 시각에 얻은 v0 기준 영상과 대기 자세
+    calibration: Calibration = scene[2]
+    command: np.ndarray = np.array([*STANDBY, 0.15])
+    joints = JointSample(1.25, np.array([*STANDBY, *([0.15, -0.15] * 3)]), np.zeros(12))
+    pickup = Frame(cv2.imread(str(ROOT / "docs/scene-v0-pickup-view.png"))[:, :, ::-1],
+                   "pickup_view", 7, 1.25, joints)
+    packing = Frame(cv2.imread(str(ROOT / "docs/scene-v0-packing-view.png"))[:, :, ::-1],
+                    "packing_view", 7, 1.25, joints)
+
+    # When: 정상 관측과 회차 불일치, 오래된 관절, 이동 중인 관절 조건을 각각 처리
+    normal = estimate_pair(pickup, packing, calibration, 7, 3, command)
+    wrong = estimate_pair(pickup, replace(packing, episode_id=6), calibration, 7, 3, command)
+    old = replace(packing, joints=replace(joints, time_s=1.20))
+    stale = estimate_pair(pickup, old, calibration, 7, 3, command)
+    moving = replace(joints, velocity=np.full(12, 0.02))
+    motion = estimate_pair(replace(pickup, joints=moving), replace(packing, joints=moving),
+                           calibration, 7, 3, command)
+
+    # Then: 동기화된 대기 관측만 유효하고 이전 회차의 목표는 폐기
+    assert normal.joints_ready and normal.pick.valid and normal.place.valid
+    assert not wrong.place.valid
+    assert not stale.joints_ready and not motion.joints_ready

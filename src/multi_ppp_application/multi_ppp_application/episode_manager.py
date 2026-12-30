@@ -81,18 +81,19 @@ class BatchResult:
 class EpisodeManager:
     """회차 ID를 부여하고 각 회차의 시작과 종료를 관리한다."""
 
-    def __init__(self, episode_count: int = 10, start_episode_id: int = 1):
+    def __init__(self, episode_count: int = 10, start_episode_id: int = 1) -> None:
         """새 배치의 회차 번호와 진행 상태를 초기화한다."""
         if episode_count < 1:
             raise ValueError('episode_count must be positive')
-        self.episode_count = episode_count
+        self.episode_count: int = episode_count
         if start_episode_id < 1 or start_episode_id + episode_count > 2**32:
             raise ValueError('episode IDs must be positive uint32')
-        self.start_episode_id = start_episode_id
-        self.last_episode_id = start_episode_id + episode_count - 1
-        self.episode_id = start_episode_id - 1
-        self.active = False
-        self.stopped = False
+        self.start_episode_id: int = start_episode_id
+        self.last_episode_id: int = start_episode_id + episode_count - 1
+        self.episode_id: int = start_episode_id - 1
+        self.active: bool = False
+        self.stopped: bool = False
+        self.start_times: dict[int, float] = {}
         self.initialization_error: str | None = None
         self.records: dict[int, EpisodeRecord] = {}
         self.batch_result: BatchResult | None = None
@@ -109,6 +110,15 @@ class EpisodeManager:
         self.active = True
         logger.info('episode=%s start', self.episode_id)
         return self.episode_id
+
+    def record_start(self, time_s: float) -> None:
+        """환경 준비를 마친 시각을 임시 S10 관측과 분리해 한 번만 기록한다."""
+        if not self.active or self.episode_id in self.start_times:
+            raise RuntimeError('episode inactive or already started')
+        if not isfinite(time_s) or time_s < 0:
+            raise ValueError('invalid simulation time')
+        self.start_times[self.episode_id] = time_s
+        logger.info('event=auto_start trial_id=%s t_start_s=%.6f', self.episode_id, time_s)
 
     def finish_episode(
         self, episode_id: int, final_state: BehaviorState, observation: EpisodeObservation,
