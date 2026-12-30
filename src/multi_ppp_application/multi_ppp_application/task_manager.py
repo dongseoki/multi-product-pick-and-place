@@ -44,11 +44,11 @@ class StandbySample:
         두 목표의 수평 오차가 2 mm 이하인지 본다.
 
         Args:
-            max_age_s: 영상을 찍은 뒤 지나도 되는 최대 시간(초). 예: `1.0`.
+            max_age_s: 영상을 찍은 뒤 지나도 되는 최대 시간(초). 예: `2.0`.
 
         Returns:
             조건을 모두 만족하면 `True`, 하나라도 어긋나면 `False`.
-            예: 다른 조건을 만족하고 0.2초 전에 찍은 영상이면 `True`, 1.5초 전 영상이면 `False`다.
+            예: 다른 조건을 만족하고 0.2초 전에 찍은 영상이면 `True`, 2.5초 전 영상이면 `False`다.
         """
         return (
             self.joints_ready and self.targets_valid
@@ -65,14 +65,14 @@ class TaskManager:
     """각 작업의 정상 전이와 취소 여부를 관리한다."""
 
     def __init__(self, *, temporary: bool = False, recognition_timeout_s: float = 3.0,
-                 max_age_s: float = 1.0) -> None:
+                 max_age_s: float = 2.0) -> None:
         """작업 순서를 관리할 준비를 한다.
 
         Args:
             temporary: 병을 찾지 않고 상태만 차례로 넘길지 여부.
                 예: 시뮬레이터 없이 Action(ROS 2의 작업 요청·응답 통신)만 시험할 때 `True`다.
             recognition_timeout_s: 회차 시작 뒤 병과 빈 칸을 찾을 때까지 기다릴 시간(초). 예: `3.0`.
-            max_age_s: 영상을 찍은 뒤 지나도 되는 최대 시간(초). 예: `1.0`.
+            max_age_s: 영상을 찍은 뒤 지나도 되는 최대 시간(초). 예: `2.0`.
 
         Raises:
             ValueError: 두 시간 중 하나라도 0 이하이거나 무한대처럼 셀 수 없는 값인 경우.

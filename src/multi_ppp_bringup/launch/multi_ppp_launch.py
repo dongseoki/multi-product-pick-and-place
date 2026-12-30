@@ -166,7 +166,7 @@ def generate_launch_description() -> LaunchDescription:
                               description='Simulation seconds per wall second'),
         DeclareLaunchArgument('publish_camera_topics', default_value='false'),
         DeclareLaunchArgument('recognition_timeout_s', default_value='3.0'),
-        DeclareLaunchArgument('max_frame_age_s', default_value='1.0'),
+        DeclareLaunchArgument('max_frame_age_s', default_value='2.0'),
         DeclareLaunchArgument('seed', default_value='42'),
         DeclareLaunchArgument('start_episode_id', default_value='1'),
         DeclareLaunchArgument('episode_interval_s', default_value='0.0',

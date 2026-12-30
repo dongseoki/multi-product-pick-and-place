@@ -52,7 +52,7 @@ class TaskManagerNode(Node):
         self.manager: TaskManager = TaskManager(
             temporary=not required,
             recognition_timeout_s=self.declare_parameter('recognition_timeout_s', 3.0).value,
-            max_age_s=self.declare_parameter('max_frame_age_s', 1.0).value,
+            max_age_s=self.declare_parameter('max_frame_age_s', 2.0).value,
         )
         self.camera: Client | None = (
             self.create_client(ObserveStandby, '/standby/observe') if required else None)

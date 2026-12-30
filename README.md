@@ -76,7 +76,7 @@ ROS_LOG_DIR="$PWD/logs/ros" ros2 launch multi_ppp_bringup multi_ppp_launch.py \
 
 투입 병과 박스 안의 기존 병 3개가 회차별로 바뀌고 벨트와 로봇팔은 제자리에 유지된다. `event=standby_ready`가 각 회차의 준비 확인 기록이다. 7회차만 보려면 `start_episode_id:=7 episode_count:=1`을 사용한다. `event=auto_start`부터 시뮬레이션 시간을 재며, `event=targets_ready`에 두 RGB 병목 목표와 오차가 기록돼야 S1로 진입한다. S1 이후의 이동과 안착 판정은 임시 동작이다.
 
-S0 예비 설정은 `recognition_timeout_s:=3.0 max_frame_age_s:=1.0`이다. 렌더링이 느리면 `sim_speed_factor:=0.5`로 실행할 수 있다. 시뮬레이션 시간으로 판정하며 회차 간 대기는 벽시계 기준이다. S0가 사용하는 동기 촬영과 별도로 기존 5 Hz 카메라 토픽도 필요하면 `publish_camera_topics:=true`를 지정한다. 기본값은 중복 렌더링을 피하기 위해 `false`다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
+S0 예비 설정은 `recognition_timeout_s:=3.0 max_frame_age_s:=2.0`이다. 렌더링이 느리면 `sim_speed_factor:=0.5`로 실행할 수 있다. 시뮬레이션 시간으로 판정하며 회차 간 대기는 벽시계 기준이다. S0가 사용하는 동기 촬영과 별도로 기존 5 Hz 카메라 토픽도 필요하면 `publish_camera_topics:=true`를 지정한다. 기본값은 중복 렌더링을 피하기 위해 `false`다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
 
 ### Docker 개발 환경에서 실행
 
