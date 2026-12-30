@@ -1,0 +1,15 @@
+# Control-side observation. Only RGB-derived targets and robot measurements cross here.
+uint32 episode_id
+---
+uint32 episode_id
+uint64 generation
+float64 start_s
+float64 now_s
+float64 captured_s
+bool joints_ready
+bool targets_valid
+float64[3] pick_m
+float64[3] place_m
+float64 pick_error_m
+float64 place_error_m
+string failure

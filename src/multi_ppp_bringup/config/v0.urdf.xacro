@@ -2,6 +2,8 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="multi_ppp_v0">
   <xacro:arg name="mujoco_model" default=""/>
   <xacro:arg name="headless" default="false"/>
+  <xacro:arg name="sim_speed_factor" default="1.0"/>
+  <xacro:arg name="auto_register_cameras" default="true"/>
 
   <!-- MuJoCo renders the robot from the MJCF; this chain declares ROS joints. -->
   <link name="base"/>
@@ -39,6 +41,8 @@
       <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
       <param name="mujoco_model">$(arg mujoco_model)</param>
       <param name="headless">$(arg headless)</param>
+      <param name="sim_speed_factor">$(arg sim_speed_factor)</param>
+      <param name="auto_register_cameras">$(arg auto_register_cameras)</param>
       <param name="initial_keyframe">standby</param>
     </hardware>
     <joint name="joint2_to_joint1">

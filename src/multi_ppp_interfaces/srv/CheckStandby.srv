@@ -9,3 +9,4 @@ float64[7] command
 float64[2] pickup_xy
 float64[2] box_xy
 bool first_step_checked
+float64 start_s

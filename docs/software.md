@@ -103,16 +103,18 @@ flowchart LR
 
 본시험 10쌍의 위치는 환경 초기화에만 사용한다. 작업 계획에는 추정된 장애물과 목표만 전달한다. 입력이 무효이면 [상태별 보류 기준](behavior.md#관측-유효성)을 적용한다. 독립 검증기는 영상 갱신과 무관하게 매 물리 스텝을 살핀다. 정상 복귀 뒤 관측 창이 남으면 시험 측에서만 결과 확정을 기다린다.
 
-### WBS 5-1~5-3 실행 경계
+### WBS 5 실행 경계
 
 런처는 [배치 생성기](../src/multi_ppp_application/multi_ppp_application/layout_generator.py)로 예정 좌표와 실행용 v0 키프레임을 생성한다. 물리 상태는 기존 `mujoco_ros2_control` 프로세스 한 곳에서 갱신한다. [회차 노드](../src/multi_ppp_application/multi_ppp_application/episode_manager_node.py)가 현재 ID를 선택하면 [시뮬레이션 환경](../src/multi_ppp_application/multi_ppp_application/simulation_environment.py)이 다음 순서로 준비한다.
 
 1. 두 제어기의 활성화를 확인하고 `SetPause`로 멈춘 뒤 `ResetWorld`로 해당 키프레임을 복원한다.
 2. [StandbyMonitor](../src/multi_ppp_bringup/src/standby_monitor.cpp)가 리셋 순간의 실제 상태를 복사한다. 환경이 [CheckStandby](../src/multi_ppp_interfaces/srv/CheckStandby.srv)로 리셋 세대와 좌표, 자세, 속도, 명령을 검증한다.
-3. 7축 위치 유지 명령을 발행하고 `StepSimulation`으로 한 스텝 진행한다. 같은 세대의 첫 명령 확인 후 물리 진행을 재개하고 회차 ID만 작업 노드에 전달한다.
-4. 준비 실패는 S11 원인을 남기고 추가 요청을 차단한다. 중단 시 물리 정지 확인은 WBS 15에서 구현한다.
+3. 7축 위치 유지 명령을 발행하고 `StepSimulation`으로 한 스텝 진행한다. 첫 명령을 확인한 스텝의 종료 시각을 `t_start`로 사용한다. 물리 진행을 재개하고 회차 ID만 작업 노드에 전달한다.
+4. 작업 노드가 [ObserveStandby](../src/multi_ppp_interfaces/srv/ObserveStandby.srv)를 요청한다. 회차 노드의 [관측 처리](../src/multi_ppp_application/multi_ppp_application/standby_observer.py)가 유지 명령을 갱신하고 [CaptureScene](../src/multi_ppp_interfaces/srv/CaptureScene.srv)으로 실제 장면의 동일 스텝 상태를 읽는다.
+5. [가상 카메라](../src/multi_ppp_application/multi_ppp_application/perception.py)는 별도 스레드에서 실행용 MJCF에 그 상태를 복원해 두 영상을 렌더링한다. 물리 적분은 하지 않는다. 검출기에는 표식을 숨긴 영상과 보정 정보만 제공한다. 작업 노드는 관절 준비 여부, 회차·세대·시각과 두 병목 목표 및 추정 오차를 받는다.
+6. Task Manager는 무효 관측이면 대기하고 두 목표가 유효할 때만 S1로 전이한다. 준비 오류·인식 실패는 S11 원인을 남기고 일시정지를 요청한 뒤 추가 회차를 차단한다. 물리 정지 확인과 재개는 WBS 15에서 구현한다.
 
-런처 없이 실행하는 Action 단독 시험은 배치 파일을 생략한다. 이 경우 환경 준비를 건너뛴다. 현재 작업 노드의 S0 이후 전이와 판정 관측은 임시 구현이다. [실행 방법과 검증 결과](../unofficial-docs/wbs-5-plan.md)
+기본 런처는 `require_observation=true`와 시뮬레이션 시계를 사용한다. 별도 Action 통신 시험에서만 배치 파일 없이 두 실행기를 직접 띄워 임시 전이를 사용한다. S1 이후의 이동과 집계용 관측은 임시 구현이다. [실행 방법과 검증 결과](../unofficial-docs/wbs-5-plan.md)
 
 ### 참고 자료
 [`ros2_연동_구조도.md`](ros2_연동_구조도.md)

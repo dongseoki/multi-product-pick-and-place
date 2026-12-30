@@ -51,7 +51,7 @@ uv run --locked python -m pytest -q tests/test_vision_targets.py -o log_cli=true
 
 ### ros2 launcher 실행
 
-런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면을 설치하려면 먼저 README Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. `PPP_LOG_FILE`은 프로젝트 회차 로그를, `ROS_LOG_DIR`은 ROS 2 노드 로그를 저장한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
+런처가 [MuJoCo v0 장면](scenes/v0.xml), 7축 위치 컨트롤러, 작업 서버와 회차 실행기를 함께 시작한다. 장면과 RGB 검출기를 설치하려면 같은 개발 컨테이너의 저장소 루트에서 `uv sync --locked`와 Quick Start의 `prepare_v0_robot.py`를 실행한 뒤 빌드한다. 기본 회차 실행기는 임시 작업 10회를 마치지만 MuJoCo와 작업 서버는 계속 실행되므로 런처를 종료하려면 Ctrl+C를 누른다. GUI 없는 환경에서는 `headless:=true`를 지정한다. `PPP_LOG_FILE`은 프로젝트 회차 로그를, `ROS_LOG_DIR`은 ROS 2 노드 로그를 저장한다. [MuJoCo 런처 검증](unofficial-docs/wbs-1-implementation-stages.md#단계-3-mujoco-v0-장면을-같은-런처에-연결)
 
 ```sh
 source /opt/ros/jazzy/setup.bash
@@ -74,7 +74,9 @@ ROS_LOG_DIR="$PWD/logs/ros" ros2 launch multi_ppp_bringup multi_ppp_launch.py \
   seed:=42 episode_count:=10 episode_interval_s:=3.0
 ```
 
-투입 병과 박스 안의 기존 병 3개가 회차별로 바뀌고 벨트와 로봇팔은 제자리에 유지된다. `event=standby_ready`가 각 회차의 준비 확인 기록이다. 7회차만 보려면 `start_episode_id:=7 episode_count:=1`을 사용한다. 현재 S1 진입과 안착 판정은 임시 동작이다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
+투입 병과 박스 안의 기존 병 3개가 회차별로 바뀌고 벨트와 로봇팔은 제자리에 유지된다. `event=standby_ready`가 각 회차의 준비 확인 기록이다. 7회차만 보려면 `start_episode_id:=7 episode_count:=1`을 사용한다. `event=auto_start`부터 시뮬레이션 시간을 재며, `event=targets_ready`에 두 RGB 병목 목표와 오차가 기록돼야 S1로 진입한다. S1 이후의 이동과 안착 판정은 임시 동작이다.
+
+S0 예비 설정은 `recognition_timeout_s:=3.0 max_frame_age_s:=1.0`이다. 렌더링이 느리면 `sim_speed_factor:=0.5`로 실행할 수 있다. 시뮬레이션 시간으로 판정하며 회차 간 대기는 벽시계 기준이다. S0가 사용하는 동기 촬영과 별도로 기존 5 Hz 카메라 토픽도 필요하면 `publish_camera_topics:=true`를 지정한다. 기본값은 중복 렌더링을 피하기 위해 `false`다. [저장 좌표 재생과 WSLg 뷰어 종료 오류 대응](unofficial-docs/wbs-5-plan.md#실행-방법)
 
 ### Docker 개발 환경에서 실행
 
@@ -234,6 +236,58 @@ uv run --locked python -m pytest -q
 
 
 MuJoCo를 업그레이드한 뒤에는 [장면 v0 실행 절차](docs/scene.md#장면-v0-실행과-확인)에 따라 `prepare_v0_robot.py`를 다시 실행해 로컬 로봇 모델을 생성한다. 두 버전의 검증 결과는 [업그레이드 계획서](docs/mujoco-4.1.0-upgrade-plan.md#실행-결과)에 기록했다.
+
+### vscode 환경 설정
+* dev container로 작업시, .vscode/settings.json 이 경로에 아래 내용으로 수정한다.
+```json
+{
+    "ROS2.distro": "jazzy",
+    "python.analysis.extraPaths": [
+        "/opt/ros/jazzy/lib/python3.12/site-packages",
+        "/workspace/install/multi_ppp_interfaces/lib/python3.12/site-packages"
+    ],
+    "cmake.sourceDirectory": "${workspaceFolder}/src/multi_ppp_bringup",
+    "python.autoComplete.extraPaths": [
+        "/opt/ros/jazzy/opt/gz_sim_vendor/lib/python",
+        "/opt/ros/jazzy/opt/sdformat_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_transport_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_msgs_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_math_vendor/lib/python",
+        "/opt/ros/jazzy/lib/python3.12/site-packages",
+        "/workspace/install/multi_ppp_interfaces/lib/python3.12/site-packages"
+    ]
+}
+```
+
+* C++ 파일에서 `mujoco/mujoco.h` 또는 `multi_ppp_interfaces/...`를 찾지 못한다는 `#include errors detected` 오류가 나오면 `.vscode/c_cpp_properties.json`을 아래 내용으로 수정한다. C/C++ 확장의 헤더 경로는 `settings.json`이 아니라 이 파일의 `includePath`를 따른다.
+```json
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${workspaceFolder}/.vscode/browse.vc.db",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/opt/ros/jazzy/include/**",
+        "/opt/ros/jazzy/opt/mujoco_vendor/include",
+        "/workspace/install/multi_ppp_interfaces/include/multi_ppp_interfaces",
+        "/usr/include/**"
+      ],
+      "name": "ros2",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++17"
+    }
+  ],
+  "version": 4
+}
+```
+
+  - `mujoco_vendor` 경로는 MuJoCo 헤더, `install/multi_ppp_interfaces` 경로는 `srv` 정의에서 생성된 헤더를 찾는 데 필요하다. 생성된 헤더는 [빌드](#ros2-launcher-실행) 후에 생기므로 `colcon build --base-paths src`를 먼저 실행한다.
+  - 수정 후에도 오류가 남으면 명령 팔레트에서 **C/C++: Reset IntelliSense Database**를 실행한 뒤 **Developer: Reload Window**를 실행한다.
+  - ROS 2 확장의 `ROS2.updateCppProperties` 명령은 이 파일을 기본값으로 덮어쓴다. 실행했다면 위 내용을 다시 적용한다.
 
 # 참고. mujoco studio로 실행하는 방법(WSL)
 ```sh
