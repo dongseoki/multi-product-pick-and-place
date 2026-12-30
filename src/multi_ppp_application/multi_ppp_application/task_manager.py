@@ -38,7 +38,18 @@ class StandbySample:
     place_error_m: float
 
     def valid(self, max_age_s: float) -> bool:
-        """대기 관절, 영상 시각과 두 목표의 수평 오차 한도를 확인한다."""
+        """이 관측으로 병을 집으러 출발해도 되는지 확인한다.
+
+        로봇이 대기 자세에 멈췄는지, 영상이 이번 회차에 찍혔고 너무 오래되지 않았는지,
+        두 목표의 수평 오차가 2 mm 이하인지 본다.
+
+        Args:
+            max_age_s: 영상을 찍은 뒤 지나도 되는 최대 시간(초). 예: `1.0`.
+
+        Returns:
+            조건을 모두 만족하면 `True`, 하나라도 어긋나면 `False`.
+            예: 다른 조건을 만족하고 0.2초 전에 찍은 영상이면 `True`, 1.5초 전 영상이면 `False`다.
+        """
         return (
             self.joints_ready and self.targets_valid
             and self.start_s < self.captured_s <= self.now_s
@@ -55,7 +66,17 @@ class TaskManager:
 
     def __init__(self, *, temporary: bool = False, recognition_timeout_s: float = 3.0,
                  max_age_s: float = 1.0) -> None:
-        """임시 전이는 시뮬레이터 없는 Action 단독 시험에서만 허용한다."""
+        """작업 순서를 관리할 준비를 한다.
+
+        Args:
+            temporary: 병을 찾지 않고 상태만 차례로 넘길지 여부.
+                예: 시뮬레이터 없이 Action(ROS 2의 작업 요청·응답 통신)만 시험할 때 `True`다.
+            recognition_timeout_s: 회차 시작 뒤 병과 빈 칸을 찾을 때까지 기다릴 시간(초). 예: `3.0`.
+            max_age_s: 영상을 찍은 뒤 지나도 되는 최대 시간(초). 예: `1.0`.
+
+        Raises:
+            ValueError: 두 시간 중 하나라도 0 이하이거나 무한대처럼 셀 수 없는 값인 경우.
+        """
         if not all(isfinite(t) and t > 0 for t in (recognition_timeout_s, max_age_s)):
             raise ValueError('recognition limits must be positive and finite')
         self.temporary: bool = temporary
@@ -70,7 +91,11 @@ class TaskManager:
         self.session: tuple[int, float] | None = None
 
     def start(self, episode_id: int) -> None:
-        """새 작업에 이전 회차의 인식 결과나 시각을 재사용하지 않는다."""
+        """새 작업을 S0(대기)부터 시작하고 이전 회차의 인식 결과와 시각을 지운다.
+
+        Args:
+            episode_id: 새로 시작할 회차 번호. 예: `1`.
+        """
         self.episode_id = episode_id
         self.state = BehaviorState.STANDBY
         self.canceled = False
@@ -79,14 +104,31 @@ class TaskManager:
         self.session = None
 
     def request_cancel(self) -> None:
-        """추가 상태 전이를 차단한다."""
+        """작업을 취소해 더 이상 다음 상태로 넘어가지 않게 한다."""
         self.canceled = True
 
     def is_finished(self) -> bool:
-        """정상 종료, 중단 또는 취소로 더 이상 전이할 수 없는지 확인한다."""
+        """정상 종료, 중단 또는 취소로 작업이 끝났는지 확인한다.
+
+        Returns:
+            더 진행할 상태가 없으면 `True`, 아직 작업 중이면 `False`.
+            예: S10(`FINALIZE`)이면 `True`, S3(`GRASP`)이면 `False`다.
+        """
         return self.canceled or self.state in (BehaviorState.FINALIZE, BehaviorState.STOP)
 
     def _ready(self, sample: StandbySample | None) -> bool:
+        """관측이 이번 회차의 것이고 출발 조건을 만족하는지 확인한다.
+
+        조건을 만족하면 두 목표를 `self.targets`에 저장한다. 기다려도 해결되지 않는 문제이면
+        원인을 `self.failure`에 적는다.
+
+        Args:
+            sample: 카메라와 관절에서 얻은 관측. 예: 0.2초 전에 찍은 1번 회차의 `StandbySample`.
+                아직 관측이 없으면 `None`이다.
+
+        Returns:
+            출발할 수 있으면 `True`, 더 기다리거나 중단해야 하면 `False`. 예: 관측이 `None`이면 `False`다.
+        """
         if sample is None or sample.episode_id != self.episode_id:
             return False
         if (sample.generation <= 0 or not isfinite(sample.start_s)
@@ -106,7 +148,20 @@ class TaskManager:
 
     def step(self, sample: StandbySample | None = None,
              failure: str = '') -> tuple[BehaviorState, BehaviorState] | None:
-        """S0에서는 중단을 우선하고 유효한 두 목표가 있을 때만 S1로 전이한다."""
+        """작업을 최대 한 상태만 앞으로 진행한다.
+
+        S0(대기)에서는 실패를 먼저 확인하고, 올바른 두 목표가 있을 때만 S1로 넘어간다.
+
+        Args:
+            sample: 카메라와 관절에서 얻은 관측. 예: 1번 회차의 `StandbySample`.
+                아직 없으면 `None`이다.
+            failure: 관측 중 생긴 실패 원인. 예: `'observation service unavailable'`.
+                실패하지 않았으면 빈 문자열이다.
+
+        Returns:
+            상태가 바뀌었으면 `(이전 상태, 새 상태)`, 그대로이거나 작업이 끝났으면 `None`.
+            예: 대기 중 두 목표를 찾으면 `(BehaviorState.STANDBY, BehaviorState.PRE_APPROACH)`다.
+        """
         if self.is_finished():
             return None
         previous: BehaviorState = self.state
