@@ -259,6 +259,36 @@ MuJoCo를 업그레이드한 뒤에는 [장면 v0 실행 절차](docs/scene.md#�
 }
 ```
 
+* C++ 파일에서 `mujoco/mujoco.h` 또는 `multi_ppp_interfaces/...`를 찾지 못한다는 `#include errors detected` 오류가 나오면 `.vscode/c_cpp_properties.json`을 아래 내용으로 수정한다. C/C++ 확장의 헤더 경로는 `settings.json`이 아니라 이 파일의 `includePath`를 따른다.
+```json
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${workspaceFolder}/.vscode/browse.vc.db",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/opt/ros/jazzy/include/**",
+        "/opt/ros/jazzy/opt/mujoco_vendor/include",
+        "/workspace/install/multi_ppp_interfaces/include/multi_ppp_interfaces",
+        "/usr/include/**"
+      ],
+      "name": "ros2",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++17"
+    }
+  ],
+  "version": 4
+}
+```
+
+  - `mujoco_vendor` 경로는 MuJoCo 헤더, `install/multi_ppp_interfaces` 경로는 `srv` 정의에서 생성된 헤더를 찾는 데 필요하다. 생성된 헤더는 [빌드](#ros2-launcher-실행) 후에 생기므로 `colcon build --base-paths src`를 먼저 실행한다.
+  - 수정 후에도 오류가 남으면 명령 팔레트에서 **C/C++: Reset IntelliSense Database**를 실행한 뒤 **Developer: Reload Window**를 실행한다.
+  - ROS 2 확장의 `ROS2.updateCppProperties` 명령은 이 파일을 기본값으로 덮어쓴다. 실행했다면 위 내용을 다시 적용한다.
+
 # 참고. mujoco studio로 실행하는 방법(WSL)
 ```sh
 cd ~/opt/mujoco-4.1.0/bin
