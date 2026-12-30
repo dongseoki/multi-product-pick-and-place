@@ -6,4 +6,4 @@ from src.multi_ppp_application.multi_ppp_application.judge import (
     judge_trial_batch,
 )
 
-__all__ = ["TrialResult", "judge_cycle_time", "judge_trial_batch"]
+__all__: list[str] = ["TrialResult", "judge_cycle_time", "judge_trial_batch"]

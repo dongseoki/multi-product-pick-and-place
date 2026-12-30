@@ -9,16 +9,40 @@ import numpy as np
 from .calibration import Calibration, InvalidFrameError, View
 from .rgb_camera import Frame
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
-PICK_FLOOR = -0.012
-CELL_FLOOR = -0.007
-CAP_HEIGHT = 0.150
-NECK_HEIGHT = 0.130
-CAP_RADIUS = 0.015
-WALL_TOP = CELL_FLOOR + 0.040
-PITCH = 0.070
-LIMIT = 0.002  # 4단계에서 검출에 배분한 수평 오차(m)
+# v0 장면의 설계 치수(m). 높이는 로봇 바닥이 0이다.
+PICK_FLOOR_M: float = -0.012
+CELL_FLOOR_M: float = -0.007
+CAP_HEIGHT_M: float = 0.150  # 병 바닥에서 뚜껑 윗면까지
+NECK_HEIGHT_M: float = 0.130  # 병 바닥에서 병목 가운데까지
+CAP_RADIUS_M: float = 0.015
+WALL_TOP_M: float = CELL_FLOOR_M + 0.040
+WALL_HALF_WIDTH_M: float = 0.0025  # 벽 두께 5 mm의 절반
+CELL_PITCH_M: float = 0.070  # 이웃한 두 칸의 가운데 사이 거리
+MAX_ERROR_M: float = 0.002  # 4단계에서 검출에 배분한 수평 오차
+
+# 색 범위는 (색상 0~179, 채도 0~255, 명도 0~255)의 최솟값과 최댓값이다.
+HsvRange = tuple[tuple[int, int, int], tuple[int, int, int]]
+CAP_HSV: HsvRange = ((0, 65, 200), (8, 255, 255))
+FLOOR_HSV: HsvRange = ((95, 20, 80), (115, 90, 235))
+
+# 뚜껑 검출: 윤곽에 필요한 최소 점의 수, 오차를 대표할 분위수
+MIN_CAP_CONTOUR_POINTS: int = 20
+CAP_RESIDUAL_QUANTILE: float = 0.65
+# 벽 검출: 경계선 검출 기준값, 벽으로 볼 선의 최소 길이(칸 간격 대비), 필요한 경계선 수
+WALL_EDGE_THRESHOLDS: tuple[int, int] = (20, 55)
+MIN_WALL_LINE_RATIO: float = 0.24
+MIN_WALL_EDGES: int = 5
+# 빈 칸 판정: 병이 칸 가운데에서 벗어나도 되는 거리, 바닥색을 볼 영역의 절반 폭, 필요한 비율
+MAX_CELL_OFFSET_M: float = 0.0075
+FLOOR_PATCH_HALF_M: float = 0.015
+MIN_FLOOR_RATIO: float = 0.90
+# 작업마다 보여야 하는 뚜껑의 수. 배치부에는 병 3개가 이미 놓여 있다.
+EXPECTED_CAPS: dict[str, int] = {"pickup_view": 1, "packing_view": 3}
+
+# 뚜껑 하나의 (가운데 xy 위치 m, 추정 오차 m)
+Cap = tuple[np.ndarray, float]
 
 
 @dataclass(frozen=True)
@@ -42,16 +66,17 @@ class Target:
 
     @property
     def valid(self) -> bool:
-        """이동 목표로 사용할 위치가 있고 추정 수평 오차가 허용 범위인지 판정한다.
+        """찾은 위치를 로봇의 이동 목표로 써도 되는지 확인한다.
 
         Returns:
-            position_m이 있고 0 <= error_m <= LIMIT이면 True다.
+            위치를 찾았고 추정 오차가 2 mm 이하이면 `True`, 아니면 `False`.
+            예: 오차가 `0.0013`(1.3 mm)이면 `True`, 위치가 `None`이면 `False`다.
 
         함수 상세 설명:
             파지·배치 목표를 제어기에 넘기기 전에 if target.valid: 로 확인한다.
             @property로 정의했으므로 괄호 없이 읽는다.
 
-            LIMIT은 v0에서 영상 검출에 배분한 0.002 m(2 mm)다. error_m은
+            MAX_ERROR_M은 v0에서 영상 검출에 배분한 0.002 m(2 mm)다. error_m은
             영상에서 추정한 값이므로 이 판정만으로 실제 파지 오차나 로봇의
             도달 가능성을 보장하지 않는다. 촬영 시각은 추정 단계에서 검사한다.
 
@@ -59,47 +84,48 @@ class Target:
                 Python property와 속성 접근
                 https://docs.python.org/3/library/functions.html#property
         """
-        return self.position_m is not None and 0 <= self.error_m <= LIMIT
+        return self.position_m is not None and 0 <= self.error_m <= MAX_ERROR_M
 
 
 def _detect_cap_centers(
-    rgb: np.ndarray, view: View, floor: float,
-) -> list[tuple[np.ndarray, float]]:
-    """밝은 빨간색 뚜껑의 윤곽에서 실제 중심과 수평 오차를 추정한다.
+    rgb: np.ndarray, view: View, floor_m: float,
+) -> list[Cap]:
+    """영상에서 빨간 병뚜껑을 모두 찾아 실제 가운데 위치를 구한다.
 
     Args:
-        rgb: 원본 작업 영상. (높이, 너비, 3) 모양의 uint8 RGB 배열.
-        view: 촬영 시점과 원본 해상도에 맞는 카메라 보정 정보.
-        floor: 병이 놓인 바닥의 베이스 기준 높이(m).
+        rgb: `(세로, 가로, 3)` 모양의 작업 영상. 예: `camera.capture("pickup_view").rgb`.
+        view: 이 영상을 찍은 카메라의 정보. 예: `calibration.view_for_frame(...)`의 반환값.
+        floor_m: 병이 서 있는 바닥의 높이(m). 로봇 바닥이 0이다.
+            예: `PICK_FLOOR_M`(-0.012)은 병을 집는 쪽, `CELL_FLOOR_M`(-0.007)은 박스 쪽이다.
 
     Returns:
-        (중심 xy 배열, 추정 오차) 튜플의 목록. 두 값의 단위는 m이며
-        조건을 만족하는 윤곽이 없으면 빈 목록이다.
+        뚜껑마다 `(가운데의 [x, y] 위치 m, 추정 오차 m)`를 담은 목록. 없으면 빈 목록이다.
+        예: 기본 배치의 투입부에서는 약 `[([0.194, -0.064], 0.0013)]`이다.
 
     Raises:
-        ValueError: 뚜껑 평면으로의 역투영이나 중심의 재투영에 실패한 경우.
+        ValueError: 픽셀을 실제 위치로 바꾸거나 다시 영상에 나타낼 수 없는 경우.
 
     함수 상세 설명:
-        투입부에서는 _detect_cap_centers(frame.rgb, view, PICK_FLOOR)로 호출한다.
+        투입부에서는 _detect_cap_centers(frame.rgb, view, PICK_FLOOR_M)로 호출한다.
         색상·채도·명도(HSV)가 각각 0~8, 65~255, 200~255인 픽셀을
         남긴다. 투입부 영상은 양옆에 보이는 배치부 병을 제외하기 위해
         좌우에서 너비의 1/4씩을 가린다. 박스 이동으로 이 영역 안에 들어온
         배치부 병은 역투영 후 베이스 Y 부호로 구분한다.
 
-        외곽선 점이 20개 이상이면 각 픽셀을 z = floor + CAP_HEIGHT인
+        외곽선 점이 20개 이상이면 각 픽셀을 z = floor_m + CAP_HEIGHT_M인
         뚜껑 윗면에 역투영한다. 이 평면에서 최소 외접원(Minimum Enclosing
         Circle)을 구하면 원근 효과를 제거한 좌표로 반지름을 비교할 수 있다.
-        반지름이 설계값 CAP_RADIUS(15 mm)와 2 mm 넘게 다르면 제외한다.
+        반지름이 설계값 CAP_RADIUS_M(15 mm)와 2 mm 넘게 다르면 제외한다.
 
         윤곽점 p_i와 외접원 중심 c의 거리에 유클리드 노름을 사용한다.
 
-            residual_i = abs(||p_i - c||₂ - CAP_RADIUS)
+            residual_i = abs(||p_i - c||₂ - CAP_RADIUS_M)
             error = quantile(residual, 0.65) + pixel
 
         pixel은 c를 영상에 투영한 뒤 아래로 1 px 옮겨 같은 평면에
         역투영했을 때의 수평 이동 거리(m)다. 일부 가려진 윤곽점의 큰
         잔차가 결과를 좌우하지 않도록 65백분위수를 쓴다. 색 범위와
-        분위수는 v0 검출 설정이며 error가 LIMIT 이하인 후보만 남긴다.
+        분위수는 v0 검출 설정이며 error가 MAX_ERROR_M 이하인 후보만 남긴다.
 
         참고 자료:
             OpenCV HSV 범위 마스크와 윤곽선·최소 외접원
@@ -108,84 +134,152 @@ def _detect_cap_centers(
             NumPy 분위수
             https://numpy.org/doc/stable/reference/generated/numpy.quantile.html
     """
-    # 빨간 뚜껑 후보를 영상에서 분리한다.
-    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
-    mask = cv2.inRange(hsv, (0, 65, 200), (8, 255, 255))
-    if floor == PICK_FLOOR:
-        w = mask.shape[1]
-        mask[:, : w // 4] = mask[:, 3 * w // 4 :] = 0
+    mask = _red_cap_mask(rgb, center_only=floor_m == PICK_FLOOR_M)
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    result: list[tuple[np.ndarray, float]] = []
-    for contour in contours:
-        if len(contour) < 20:
-            continue
-        # 손가락에 일부 가려져도 남아 있는 원호가 반원보다 길면
-        # 최소 외접원의 중심으로 뚜껑 중심을 복원할 수 있다.
-        z = floor + CAP_HEIGHT
-        points = np.array([view.unproject_to_z_plane(p, z)[:2] for p in contour[:, 0]], np.float32)
-        center, radius = cv2.minEnclosingCircle(points)
-        if abs(radius - CAP_RADIUS) > LIMIT:
-            continue
-        # v0에서 투입대는 베이스 Y < 0, 박스는 Y > 0이다. 회차별 좌표는 사용하지 않는다.
-        if floor == PICK_FLOOR and center[1] >= 0:
-            continue
-        center = np.array(center)
-        uv = view.project([*center, z])
-        pixel = np.linalg.norm(view.unproject_to_z_plane(uv + [0, 1], z)[:2] - center)
-        residual = abs(np.linalg.norm(points - center, axis=1) - CAP_RADIUS)
-        error = np.quantile(residual, 0.65) + pixel
-        if error <= LIMIT:
-            result.append((center, error))
-    return result
+    fitted = (_fit_cap(contour, view, floor_m) for contour in contours)
+    return [cap for cap in fitted if cap is not None]
+
+
+def _red_cap_mask(rgb: np.ndarray, *, center_only: bool) -> np.ndarray:
+    """영상에서 뚜껑처럼 밝은 빨간색인 픽셀만 골라낸다.
+
+    Args:
+        rgb: `(세로, 가로, 3)` 모양의 영상. 예: `camera.capture("pickup_view").rgb`.
+        center_only: `True`이면 가로로 가운데 절반만 남긴다. 병을 집는 쪽 영상의 양옆에
+            보이는 박스 속 병을 빼기 위해서다. 예: 투입부는 `True`, 배치부는 `False`.
+
+    Returns:
+        영상과 가로세로가 같은 배열. 빨간 픽셀은 255, 나머지는 0이다.
+        예: 1920×1080 영상이면 모양은 `(1080, 1920)`이다.
+    """
+    mask = cv2.inRange(cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV), *CAP_HSV)
+    if center_only:
+        width_px = mask.shape[1]
+        mask[:, : width_px // 4] = mask[:, 3 * width_px // 4 :] = 0
+    return mask
+
+
+def _fit_cap(contour: np.ndarray, view: View, floor_m: float) -> Cap | None:
+    """빨간 영역의 테두리가 뚜껑이 맞는지 확인하고 실제 가운데 위치를 구한다.
+
+    Args:
+        contour: 테두리를 따라 놓인 픽셀 위치들. `cv2.findContours`가 찾아 준 모양이다.
+            예: 점이 120개이면 모양은 `(120, 1, 2)`다(단순하게 만든 예시).
+        view: 이 영상을 찍은 카메라의 정보. 예: `calibration.view_for_frame(...)`의 반환값.
+        floor_m: 병이 서 있는 바닥의 높이(m). 예: `-0.012`는 병을 집는 쪽이다.
+
+    Returns:
+        `(가운데의 [x, y] 위치 m, 추정 오차 m)`. 뚜껑이 아니거나 오차가 2 mm보다 크면 `None`.
+        예: 기본 배치에서는 약 `([0.194, -0.064], 0.0013)`이다.
+
+    Raises:
+        ValueError: 픽셀을 실제 위치로 바꾸거나 다시 영상에 나타낼 수 없는 경우.
+    """
+    if len(contour) < MIN_CAP_CONTOUR_POINTS:
+        return None
+    # 손가락에 일부 가려져도 남아 있는 원호가 반원보다 길면
+    # 최소 외접원의 중심으로 뚜껑 중심을 복원할 수 있다.
+    cap_top_m = floor_m + CAP_HEIGHT_M
+    points = np.array(
+        [view.unproject_to_z_plane(pixel, cap_top_m)[:2] for pixel in contour[:, 0]], np.float32,
+    )
+    center, radius_m = cv2.minEnclosingCircle(points)
+    if abs(radius_m - CAP_RADIUS_M) > MAX_ERROR_M:
+        return None
+    # v0에서 투입대는 베이스 Y < 0, 박스는 Y > 0이다. 회차별 좌표는 사용하지 않는다.
+    if floor_m == PICK_FLOOR_M and center[1] >= 0:
+        return None
+
+    # 테두리가 원에서 벗어난 정도에 한 픽셀의 실제 길이를 더해 오차로 본다.
+    center = np.array(center)
+    uv = view.project([*center, cap_top_m])
+    pixel_size_m = np.linalg.norm(view.unproject_to_z_plane(uv + [0, 1], cap_top_m)[:2] - center)
+    residual_m = abs(np.linalg.norm(points - center, axis=1) - CAP_RADIUS_M)
+    error_m = np.quantile(residual_m, CAP_RESIDUAL_QUANTILE) + pixel_size_m
+    return (center, error_m) if error_m <= MAX_ERROR_M else None
+
+
+def _nearest_line_offset(peaks: np.ndarray, expected_px: float, scale: float) -> float | None:
+    """있어야 할 자리에서 가장 가까운 선을 찾아 얼마나 벗어났는지 구한다.
+
+    Args:
+        peaks: 충분히 긴 선이 발견된 픽셀 위치들. 예: `np.array([398, 501])`.
+        expected_px: 설계대로라면 선이 있어야 할 픽셀 위치. 예: `400.0`.
+        scale: 실제 1 m가 영상에서 차지하는 픽셀 수. 예: `1000.0`(단순하게 만든 예시).
+
+    Returns:
+        벗어난 거리(m). 2 mm 안에 선이 없으면 `None`.
+        예: 위의 예시 값을 넣으면 2픽셀 앞에 있으므로 `-0.002`다.
+    """
+    nearby = peaks[abs(peaks - expected_px) <= MAX_ERROR_M * scale]
+    if not len(nearby):
+        return None
+    peak = nearby[np.argmin(abs(nearby - expected_px))]
+    return (peak - expected_px) / scale
 
 
 def _wall_offsets(
-    profile: np.ndarray, center: float, scale: float, span: int,
+    profile: np.ndarray, center_px: float, scale: float, span_px: int,
 ) -> list[float]:
-    """한 축에서 설계 두께와 맞는 벽 경계의 위치 편차(m)를 구한다."""
-    # 예상 위치 근처에 충분히 긴 선이 여러 개면 가장 가까운 선을 택한다.
-    offsets: list[float] = []
-    peaks: np.ndarray = np.flatnonzero(profile >= 0.24 * span)
-    half_width_m = 0.0025  # v0의 벽 두께 5 mm
-    for wall in (-PITCH, 0, PITCH):
+    """박스 벽의 경계선들이 설계 위치에서 얼마나 벗어났는지 한 방향으로 구한다.
+
+    Args:
+        profile: 픽셀 위치마다 경계선 점이 몇 개 있는지 센 배열.
+            예: `np.count_nonzero(edges, axis=0)`은 세로줄마다 센 값이다.
+        center_px: 어림한 박스 가운데의 픽셀 위치. 예: `959.5`.
+        scale: 실제 1 m가 영상에서 차지하는 픽셀 수. 예: 1920×1080 영상은 약 `2049`다.
+        span_px: 칸 하나의 간격에 해당하는 픽셀 수. 예: 1920×1080 영상은 `143`이다.
+
+    Returns:
+        찾은 경계선마다 벗어난 거리(m). 벽 3개의 양쪽 경계이므로 5개 또는 6개다.
+        예: 모두 오른쪽으로 1 mm 밀렸으면 모든 값이 약 `0.001`이다.
+
+    Raises:
+        ValueError: 꼭 있어야 할 경계선을 찾지 못했거나 찾은 선이 5개보다 적은 경우.
+    """
+    offsets_m: list[float] = []
+    peaks = np.flatnonzero(profile >= MIN_WALL_LINE_RATIO * span_px)
+    for wall_m in (-CELL_PITCH_M, 0, CELL_PITCH_M):
         # 바깥쪽 선은 벨트나 그림자와 겹칠 수 있어 안쪽 선을 먼저 찾는다.
-        inside_offset: float | None = None
-        first_side = half_width_m if wall < 0 else -half_width_m
-        for side in (first_side, -first_side):
-            expected = center + scale * (wall + side)
-            indices: np.ndarray = peaks[abs(peaks - expected) <= LIMIT * scale]
-            if not len(indices):
-                if wall * side > 0:
-                    continue
+        inside_offset_m: float | None = None
+        first_side_m = WALL_HALF_WIDTH_M if wall_m < 0 else -WALL_HALF_WIDTH_M
+        for side_m in (first_side_m, -first_side_m):
+            is_outer_side = wall_m * side_m > 0
+            offset_m = _nearest_line_offset(peaks, center_px + scale * (wall_m + side_m), scale)
+            if offset_m is None and not is_outer_side:
                 raise ValueError("missing wall edge")
-            peak = indices[np.argmin(abs(indices - expected))]
-            offset: float = (peak - expected) / scale
-            if wall * side < 0:
-                inside_offset = offset
-            elif inside_offset is not None and abs(offset - inside_offset) > 1 / scale:
+            # 안쪽 선과의 간격이 벽 두께와 1픽셀 넘게 다르면 벽의 선이 아니라고 본다.
+            if offset_m is None or (
+                is_outer_side and abs(offset_m - inside_offset_m) > 1 / scale
+            ):
                 continue
-            offsets.append(offset)
+            if wall_m * side_m < 0:
+                inside_offset_m = offset_m
+            offsets_m.append(offset_m)
     # 벨트 끝에서는 외벽 바깥쪽 한 선까지 누락을 허용한다.
-    if len(offsets) < 5:
+    if len(offsets_m) < MIN_WALL_EDGES:
         raise ValueError("missing outer walls")
-    return offsets
+    return offsets_m
 
 
 def _refine_box_center(
     rgb: np.ndarray, view: View, proposal: np.ndarray,
 ) -> tuple[np.ndarray, float]:
-    """박스 외벽과 칸막이의 경계선으로 박스 중심 추정치를 보정한다.
+    """영상에 보이는 박스 벽의 선을 이용해 어림한 박스 가운데 위치를 바로잡는다.
 
     Args:
-        rgb: v0 배치부를 수직으로 내려다본 원본 RGB 영상.
-        view: 영상의 오른쪽이 베이스 +X, 아래쪽이 -Y인 카메라 보정 정보.
-        proposal: 뚜껑 위치에서 추정한 박스 중심 xy 배열(m).
+        rgb: 박스를 똑바로 위에서 찍은 영상. 예: `camera.capture("packing_view").rgb`.
+        view: 이 영상을 찍은 카메라의 정보. 영상의 오른쪽이 +x, 아래쪽이 -y 방향이어야 한다.
+            예: `calibration.view_for_frame(...)`의 반환값.
+        proposal: 병의 위치로 어림한 박스 가운데의 `[x, y]` 위치(m).
+            예: `np.array([0.0698, 0.2105])`.
 
     Returns:
-        보정한 베이스 기준 중심 xy 배열과 경계선으로 추정한 수평 오차(m).
+        `(바로잡은 가운데의 [x, y] 위치 m, 추정 오차 m)`.
+        예: 1280×720 영상의 기본 배치에서는 약 `([0.0697, 0.2106], 0.0011)`이다.
 
     Raises:
-        ValueError: 중심 투영에 실패하거나 필수 경계선이 누락된 경우.
+        ValueError: 어림한 위치를 영상에 나타낼 수 없거나 벽의 선을 충분히 찾지 못한 경우.
 
     함수 상세 설명:
         _find_empty_cell_center에서 이 함수를 호출한다. 병이 칸 중앙에서
@@ -194,7 +288,7 @@ def _refine_box_center(
         핀홀 모델에서 벽 윗면까지의 깊이가 일정하므로 초점거리 fx(px)를
         깊이(m)로 나누면 벽 윗면의 축척(px/m)을 얻는다.
 
-            scale = fx / (view.origin[2] - WALL_TOP)
+            scale = fx / (view.origin[2] - WALL_TOP_M)
             expected = center + scale * (wall + side)
 
         center는 박스 중심의 u 또는 v 좌표(px)다. 벽 중심의 상대 위치
@@ -203,8 +297,8 @@ def _refine_box_center(
 
         회색조 영상에서 Canny(20, 55)로 경계를 검출하고 열별로 경계
         픽셀 수를 센다. 전치 영상에도 같은 연산을 적용해 행별 분포를 얻는다.
-        각 예상 위치에서 ±2 mm 안에 0.24 * span 이상인 가장 가까운 선을 쓴다.
-        span은 한 칸 간격에 해당하는 픽셀 수다. 축마다 여섯 경계 중
+        각 예상 위치에서 ±2 mm 안에 0.24 * span_px 이상인 가장 가까운 선을 쓴다.
+        span_px는 한 칸 간격에 해당하는 픽셀 수다. 축마다 여섯 경계 중
         외벽 바깥쪽 한 선까지만 누락을 허용한다. 안쪽 경계와의 거리가
         설계 두께 5 mm에서 1 px보다 많이 벗어난 외곽선도 누락으로 본다.
 
@@ -224,47 +318,48 @@ def _refine_box_center(
             https://numpy.org/doc/stable/reference/generated/numpy.median.html
     """
     # 병 세 개로 구한 초기 중심 주변에서 벽의 경계를 찾는다.
-    uv = view.project([*proposal, WALL_TOP])
-    scale = view.intrinsic[0, 0] / (view.origin[2] - WALL_TOP)
-    edges = cv2.Canny(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), 20, 55)
-    span = round(PITCH * scale)
+    uv = view.project([*proposal, WALL_TOP_M])
+    scale = view.intrinsic[0, 0] / (view.origin[2] - WALL_TOP_M)
+    edges = cv2.Canny(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), *WALL_EDGE_THRESHOLDS)
+    span_px = round(CELL_PITCH_M * scale)
     x, y = np.rint(uv).astype(int)
-    shifts: list[list[float]] = []
-    for center, image, row in [(uv[0], edges, y), (uv[1], edges.T, x)]:
-        profile = np.count_nonzero(image[row - span : row + span], axis=0)
-        shifts.append(_wall_offsets(profile, center, scale, span))
+    axis_offsets_m: list[np.ndarray] = []
+    for center_px, image, row in [(uv[0], edges, y), (uv[1], edges.T, x)]:
+        profile = np.count_nonzero(image[row - span_px : row + span_px], axis=0)
+        axis_offsets_m.append(np.array(_wall_offsets(profile, center_px, scale, span_px)))
+
     # 남은 다섯 선 이상으로 중심과 최대 잔차를 계산한다.
-    shift = np.array([np.median(values) for values in shifts])
-    error = (
-        max(
-            np.max(abs(np.array(values) - mid))
-            for values, mid in zip(shifts, shift, strict=True)
-        )
-        + 1 / scale
+    shift_m = np.array([np.median(offsets) for offsets in axis_offsets_m])
+    max_residual_m = max(
+        np.max(abs(offsets - shift)) for offsets, shift in zip(axis_offsets_m, shift_m, strict=True)
     )
-    return proposal + shift * [1, -1], error
+    return proposal + shift_m * [1, -1], max_residual_m + 1 / scale
 
 
-def _find_empty_cell_center(rgb, view, caps):
-    """세 병의 위치와 칸 바닥색을 대조해 2×2 박스에서 빈 칸 하나를 찾는다.
+def _find_empty_cell_center(
+    rgb: np.ndarray, view: View, caps: list[Cap],
+) -> Cap:
+    """네 칸짜리 박스에서 비어 있는 칸 하나를 찾아 가운데 위치를 구한다.
 
     Args:
-        rgb: 배치부 원본 RGB 영상.
-        view: 배치부 영상에 대응하는 카메라 보정 정보.
-        caps: _detect_cap_centers가 반환한 (중심 xy, 오차) 세 쌍(m).
+        rgb: 박스를 위에서 찍은 영상. 예: `camera.capture("packing_view").rgb`.
+        view: 이 영상을 찍은 카메라의 정보. 예: `calibration.view_for_frame(...)`의 반환값.
+        caps: 박스 안의 병뚜껑 3개. 각각 `(가운데의 [x, y] 위치 m, 추정 오차 m)`이다.
+            예: `_detect_cap_centers(rgb, view, CELL_FLOOR_M)`의 반환값.
 
     Returns:
-        빈 칸의 베이스 기준 중심 xy 배열과 _refine_box_center가 추정한 수평 오차(m).
+        `(빈 칸 가운데의 [x, y] 위치 m, 추정 오차 m)`.
+        예: 1280×720 영상의 기본 배치에서는 약 `([0.105, 0.176], 0.0011)`이다.
 
     Raises:
-        ValueError: 격자 검출이나 투영에 실패하거나, 점유 상태가 모호하거나,
-            바닥 검사 영역이 잘리거나 바닥색이 충분히 보이지 않는 경우.
+        ValueError: 벽의 선을 찾지 못했거나, 어느 칸이 비었는지 분명하지 않거나, 빈 칸의
+            바닥이 화면 밖에 있거나 가려진 경우.
 
     함수 상세 설명:
         _find_empty_cell_center(rgb, view, caps)는 세 병이 서로 다른 칸에 놓였다고
         가정한다. 이때 두 행과 두 열에 모두 병이 있으므로 각 축의 최솟값과
         최댓값의 중점으로 박스 중심을 예측할 수 있다. _refine_box_center로 보정한 중심을
-        O라 하면 네 칸의 중심은 O + (±PITCH/2, ±PITCH/2)다.
+        O라 하면 네 칸의 중심은 O + (±CELL_PITCH_M/2, ±CELL_PITCH_M/2)다.
 
         각 뚜껑 중심 p_i에서 칸 중심 c_j까지의 거리로 최근접 칸을 정한다.
 
@@ -282,43 +377,95 @@ def _find_empty_cell_center(rgb, view, caps):
             https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html
             https://docs.opencv.org/4.x/da/d97/tutorial_threshold_inRange.html
     """
+    # 세 병의 위치로 박스 가운데를 어림한 뒤 벽의 경계로 바로잡는다.
     centers = np.array([xy for xy, _ in caps])
     proposal = (centers.max(axis=0) + centers.min(axis=0)) / 2
-    origin, error = _refine_box_center(rgb, view, proposal)
-    cells = origin + PITCH / 2 * np.array([[-1, 1], [1, 1], [-1, -1], [1, -1]])
-    distances = np.linalg.norm(centers[:, None] - cells, axis=2)
-    empty = set(range(4)) - set(distances.argmin(axis=1))
-    if len(empty) != 1 or distances.min(axis=1).max() > 0.0075:
+    origin, error_m = _refine_box_center(rgb, view, proposal)
+
+    # 병마다 가장 가까운 칸을 정하고, 아무 병도 고르지 않은 칸을 찾는다.
+    cells = origin + CELL_PITCH_M / 2 * np.array([[-1, 1], [1, 1], [-1, -1], [1, -1]])
+    distances_m = np.linalg.norm(centers[:, None] - cells, axis=2)
+    empty = set(range(len(cells))) - set(distances_m.argmin(axis=1))
+    if len(empty) != 1 or distances_m.min(axis=1).max() > MAX_CELL_OFFSET_M:
         raise ValueError("ambiguous occupancy")
     xy = cells[empty.pop()]
-    # 바닥 중심 주변 30 mm 사각형에 실제 바닥색이 보여야 한다.
-    u, v = np.rint(view.project([*xy, CELL_FLOOR])).astype(int)
-    r = round(0.015 * view.intrinsic[0, 0] / (view.origin[2] - CELL_FLOOR))
-    patch = rgb[v - r : v + r, u - r : u + r]
-    if patch.shape[:2] != (2 * r, 2 * r):
-        raise ValueError("floor outside frame")
-    floor = cv2.inRange(
-        cv2.cvtColor(patch, cv2.COLOR_RGB2HSV), (95, 20, 80), (115, 90, 235)
-    )
-    if np.count_nonzero(floor) < 0.90 * (2 * r) ** 2:
-        raise ValueError("floor obscured")
-    return xy, error
+    _check_floor_visible(rgb, view, xy)
+    return xy, error_m
 
 
-def _estimate_neck_target(frame, calibration, name, episode_id, now_s, max_age_s):
-    """촬영 정보를 검증하고 작업별 검출 결과를 병목 중심으로 변환한다.
+def _check_floor_visible(rgb: np.ndarray, view: View, cell_xy: np.ndarray) -> None:
+    """비었다고 본 칸에서 정말 바닥의 색이 보이는지 확인한다.
+
+    뚜껑을 놓쳐서 병이 있는 칸을 빈 칸으로 잘못 보는 일을 막는다.
 
     Args:
-        frame: 원본 작업 영상과 촬영 정보. 누락 시 None.
-        calibration: 프레임별 View를 생성하는 카메라 보정 객체.
-        name: 작업에 필요한 카메라 이름. 'pickup_view' 또는 'packing_view'.
-        episode_id: 현재 실험 회차 번호.
-        now_s: 현재 시뮬레이션 시각(초).
-        max_age_s: 허용할 최대 영상 경과 시간(초).
+        rgb: 박스를 위에서 찍은 영상. 예: `camera.capture("packing_view").rgb`.
+        view: 이 영상을 찍은 카메라의 정보. 예: `calibration.view_for_frame(...)`의 반환값.
+        cell_xy: 확인할 칸 가운데의 `[x, y]` 위치(m). 예: `np.array([0.105, 0.176])`.
+
+    Raises:
+        ValueError: 확인할 영역이 화면 밖으로 나가거나 바닥색이 90%보다 적게 보이는 경우.
+    """
+    # 바닥 중심 주변 30 mm 사각형에 실제 바닥색이 보여야 한다.
+    u, v = np.rint(view.project([*cell_xy, CELL_FLOOR_M])).astype(int)
+    half_px = round(FLOOR_PATCH_HALF_M * view.intrinsic[0, 0] / (view.origin[2] - CELL_FLOOR_M))
+    patch = rgb[v - half_px : v + half_px, u - half_px : u + half_px]
+    if patch.shape[:2] != (2 * half_px, 2 * half_px):
+        raise ValueError("floor outside frame")
+    floor = cv2.inRange(cv2.cvtColor(patch, cv2.COLOR_RGB2HSV), *FLOOR_HSV)
+    if np.count_nonzero(floor) < MIN_FLOOR_RATIO * (2 * half_px) ** 2:
+        raise ValueError("floor obscured")
+
+
+def _locate_target_xy(rgb: np.ndarray, view: View, name: str) -> tuple[np.ndarray, float, int]:
+    """병을 집을 위치 또는 내려놓을 빈 칸의 위치를 영상에서 찾는다.
+
+    Args:
+        rgb: 작업 영상. 예: `camera.capture("pickup_view").rgb`.
+        view: 이 영상을 찍은 카메라의 정보. 예: `calibration.view_for_frame(...)`의 반환값.
+        name: 카메라의 이름. 예: `"pickup_view"`이면 집을 병, `"packing_view"`이면 빈 칸을 찾는다.
 
     Returns:
-        베이스 기준 병목 중심과 수평 오차를 담은 Target. 검출에 실패하면
-        위치는 None, 오차는 무한대이며 영상이 있으면 촬영 시각을 보존한다.
+        `(찾은 [x, y] 위치 m, 추정 오차 m, 찾은 뚜껑의 수)`.
+        예: 기본 배치의 투입부에서는 약 `([0.194, -0.064], 0.0013, 1)`이다.
+
+    Raises:
+        ValueError: 뚜껑의 수가 예상과 다르거나, 빈 칸을 정할 수 없거나, 오차가 2 mm보다 큰 경우.
+    """
+    is_pick = name == "pickup_view"
+    caps = _detect_cap_centers(rgb, view, PICK_FLOOR_M if is_pick else CELL_FLOOR_M)
+    expected = EXPECTED_CAPS[name]
+    if len(caps) != expected:
+        raise ValueError(f"cap_count_mismatch expected={expected} detected={len(caps)}")
+    xy, error_m = caps[0] if is_pick else _find_empty_cell_center(rgb, view, caps)
+    if not 0 <= error_m <= MAX_ERROR_M:
+        raise ValueError(
+            f"invalid_error error_mm={error_m * 1000:.4f} limit_mm={MAX_ERROR_M * 1000:.4f}"
+        )
+    return xy, error_m, len(caps)
+
+
+def _estimate_neck_target(
+    frame: Frame | None, calibration: Calibration, name: str,
+    episode_id: int, now_s: float, max_age_s: float,
+) -> Target:
+    """영상이 쓸 만한지 확인한 뒤, 로봇의 손끝이 가야 할 병목의 위치를 구한다.
+
+    실패해도 예외를 내지 않는다. 위치가 없는 결과를 돌려주고 이유는 로그에 남긴다.
+
+    Args:
+        frame: 찍은 영상과 그 순간의 기록. 영상이 없으면 `None`.
+            예: `camera.capture("pickup_view")`의 반환값.
+        calibration: 픽셀을 실제 위치로 바꿀 카메라 보정 정보. 예: `Calibration(model)`.
+        name: 이 작업에 필요한 카메라의 이름. 예: `"pickup_view"` 또는 `"packing_view"`.
+        episode_id: 지금 진행 중인 회차 번호. 예: `7`.
+        now_s: 지금의 시뮬레이션 시각(초). 예: `1.26`.
+        max_age_s: 찍은 뒤 지나도 되는 가장 긴 시간(초). 예: `0.02`는 20 ms다.
+
+    Returns:
+        병목의 위치와 추정 오차를 담은 `Target`.
+        예: 기본 배치의 투입부에서는 `position_m`이 약 `(0.194, -0.064, 0.118)`이다.
+        실패하면 `position_m`은 `None`, `error_m`은 무한대다.
 
     함수 상세 설명:
         estimate_pick과 estimate_place가 공유하는 처리 단계다. 카메라가
@@ -330,7 +477,7 @@ def _estimate_neck_target(frame, calibration, name, episode_id, now_s, max_age_s
         격자 오차를 쓴다. 두 경우 모두 직립 병의 축이 베이스 +Z와
         평행하므로 수평 위치를 유지한 채 병목 높이를 적용한다.
 
-            position_m = (x, y, floor + NECK_HEIGHT)
+            position_m = (x, y, floor_m + NECK_HEIGHT_M)
 
         보정이나 검출에서 ValueError가 발생하거나 오차가 0~2 mm 범위를
         벗어나면 위치를 제공하지 않는다. 개수와 오차 기준은 v0 설정이다.
@@ -339,6 +486,7 @@ def _estimate_neck_target(frame, calibration, name, episode_id, now_s, max_age_s
             OpenCV 영상 좌표와 3차원 좌표의 관계
             https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
     """
+    # 영상이 없거나 다른 카메라의 영상이면 계산하지 않는다.
     invalid = Target(None if frame is None else frame.time_s)
     if frame is None:
         logger.debug(
@@ -353,22 +501,13 @@ def _estimate_neck_target(frame, calibration, name, episode_id, now_s, max_age_s
             episode_id, name, frame.time_s, frame.camera_id,
         )
         return invalid
+
+    # 촬영 순간의 카메라 정보로 위치를 찾는다. 실패한 이유는 로그에 남긴다.
     try:
         view = calibration.view_for_frame(
             frame, episode_id=episode_id, now_s=now_s, max_age_s=max_age_s
         )
-        pick = name == "pickup_view"
-        floor = PICK_FLOOR if pick else CELL_FLOOR
-        caps = _detect_cap_centers(frame.rgb, view, floor)
-        expected = 1 if pick else 3
-        if len(caps) != expected:
-            logger.debug(
-                "event=target_rejected episode=%s camera=%s frame_time_s=%s "
-                "reason=cap_count_mismatch expected=%d detected=%d",
-                episode_id, name, frame.time_s, expected, len(caps),
-            )
-            return invalid
-        xy, error = caps[0] if pick else _find_empty_cell_center(frame.rgb, view, caps)
+        xy, error_m, detected = _locate_target_xy(frame.rgb, view, name)
     except InvalidFrameError:
         return invalid
     except ValueError as exc:
@@ -377,38 +516,37 @@ def _estimate_neck_target(frame, calibration, name, episode_id, now_s, max_age_s
             episode_id, name, frame.time_s, exc,
         )
         return invalid
-    if not 0 <= error <= LIMIT:
-        logger.debug(
-            "event=target_rejected episode=%s camera=%s frame_time_s=%s "
-            "reason=invalid_error error_mm=%.4f limit_mm=%.4f",
-            episode_id, name, frame.time_s, error * 1000, LIMIT * 1000,
-        )
-        return invalid
+
+    # 병이 똑바로 서 있으므로 찾은 위치에 병목의 높이만 더한다.
+    floor_m = PICK_FLOOR_M if name == "pickup_view" else CELL_FLOOR_M
     target = Target(
-        frame.time_s, (float(xy[0]), float(xy[1]), floor + NECK_HEIGHT), float(error)
+        frame.time_s, (float(xy[0]), float(xy[1]), floor_m + NECK_HEIGHT_M), float(error_m)
     )
     logger.debug(
         "event=target_estimated episode=%s camera=%s frame_time_s=%s "
         "detected=%d position_m=%s error_mm=%.4f",
-        episode_id, name, frame.time_s, len(caps), target.position_m, error * 1000,
+        episode_id, name, frame.time_s, detected, target.position_m, error_m * 1000,
     )
     return target
 
 
 def estimate_pick(
-    frame: Frame | None, calibration: Calibration, *, episode_id, now_s, max_age_s
+    frame: Frame | None, calibration: Calibration, *,
+    episode_id: int, now_s: float, max_age_s: float,
 ) -> Target:
-    """투입부의 유일한 뚜껑에서 현재 병목 중심을 계산한다.
+    """집을 병의 병목이 지금 어디에 있는지 영상으로 구한다.
 
     Args:
-        frame: pickup_view 작업 영상. 누락 시 None.
-        calibration: 4단계 카메라 보정값.
-        episode_id: 현재 회차 번호.
-        now_s: 현재 시뮬레이션 시각(초).
-        max_age_s: 허용 영상 경과 시간(초). 예를 들어 0.02는 20 ms다.
+        frame: 병을 집는 쪽 카메라의 영상. 영상이 없으면 `None`.
+            예: `camera.capture("pickup_view")`의 반환값.
+        calibration: 픽셀을 실제 위치로 바꿀 카메라 보정 정보. 예: `Calibration(model)`.
+        episode_id: 지금 진행 중인 회차 번호. 예: `7`.
+        now_s: 지금의 시뮬레이션 시각(초). 예: `1.26`.
+        max_age_s: 찍은 뒤 지나도 되는 가장 긴 시간(초). 예: `0.02`는 20 ms다.
 
     Returns:
-        베이스 기준 병목 중심(m)을 담은 Target. 검출 실패 시 위치는 None이다.
+        병목 가운데의 위치와 추정 오차를 담은 `Target`. 찾지 못하면 `position_m`이 `None`이다.
+        예: 기본 배치에서는 `position_m`이 약 `(0.194, -0.064, 0.118)`이다.
 
     함수 상세 설명:
         대기 자세에서 투입부 병에 접근하기 전에 호출한다. 예를 들어
@@ -424,8 +562,8 @@ def estimate_pick(
         직립 병의 뚜껑과 병목은 같은 축 위에 있다. 뚜껑 윤곽은 윗면
         높이에서 역투영하고, 그 중심의 x, y를 병목 위치에 사용한다.
 
-            z_cap  = PICK_FLOOR + CAP_HEIGHT  = -0.012 + 0.150 = 0.138 m
-            z_neck = PICK_FLOOR + NECK_HEIGHT = -0.012 + 0.130 = 0.118 m
+            z_cap  = PICK_FLOOR_M + CAP_HEIGHT_M  = -0.012 + 0.150 = 0.138 m
+            z_neck = PICK_FLOOR_M + NECK_HEIGHT_M = -0.012 + 0.130 = 0.118 m
 
         반환 위치는 병목 중심이다. 제어 단계에서 손끝 오프셋을 적용한다.
 
@@ -438,19 +576,22 @@ def estimate_pick(
 
 
 def estimate_place(
-    frame: Frame | None, calibration: Calibration, *, episode_id, now_s, max_age_s
+    frame: Frame | None, calibration: Calibration, *,
+    episode_id: int, now_s: float, max_age_s: float,
 ) -> Target:
-    """2×2 박스의 빈 칸에 병이 직립했을 때의 병목 중심을 계산한다.
+    """빈 칸에 병을 세웠을 때 병목이 있어야 할 위치를 영상으로 구한다.
 
     Args:
-        frame: packing_view 작업 영상. 누락 시 None.
-        calibration: 4단계 카메라 보정값.
-        episode_id: 현재 회차 번호.
-        now_s: 현재 시뮬레이션 시각(초).
-        max_age_s: 촬영 후 허용할 최대 경과 시간(초).
+        frame: 박스 쪽 카메라의 영상. 영상이 없으면 `None`.
+            예: `camera.capture("packing_view")`의 반환값.
+        calibration: 픽셀을 실제 위치로 바꿀 카메라 보정 정보. 예: `Calibration(model)`.
+        episode_id: 지금 진행 중인 회차 번호. 예: `7`.
+        now_s: 지금의 시뮬레이션 시각(초). 예: `1.26`.
+        max_age_s: 찍은 뒤 지나도 되는 가장 긴 시간(초). 예: `0.02`는 20 ms다.
 
     Returns:
-        베이스 기준 목표 병목 중심(m)을 담은 Target. 빈 칸이 불확실하면 위치는 None이다.
+        목표 병목의 위치와 추정 오차를 담은 `Target`. 빈 칸이 분명하지 않으면 `position_m`이
+        `None`이다. 예: 기본 배치에서는 `position_m`이 약 `(0.105, 0.176, 0.123)`이다.
 
     함수 상세 설명:
         대기 자세에서 박스에 놓인 세 병과 빈 칸을 확인할 때 사용한다.
@@ -466,7 +607,7 @@ def estimate_place(
         점유 판정과 바닥색 검사를 통과한 칸의 중심을 (x, y)로 쓴다.
         병이 직립해 칸 바닥에 닿았을 때의 병목 높이는 다음과 같다.
 
-            z_neck = CELL_FLOOR + NECK_HEIGHT = -0.007 + 0.130 = 0.123 m
+            z_neck = CELL_FLOOR_M + NECK_HEIGHT_M = -0.007 + 0.130 = 0.123 m
 
         투입부보다 칸 바닥이 5 mm 높아 병목 목표도 5 mm 높다.
         접근 경로의 여유 높이와 손끝 오프셋은 제어 단계에서 정한다.
