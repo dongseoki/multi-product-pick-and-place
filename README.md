@@ -237,6 +237,28 @@ uv run --locked python -m pytest -q
 
 MuJoCo를 업그레이드한 뒤에는 [장면 v0 실행 절차](docs/scene.md#장면-v0-실행과-확인)에 따라 `prepare_v0_robot.py`를 다시 실행해 로컬 로봇 모델을 생성한다. 두 버전의 검증 결과는 [업그레이드 계획서](docs/mujoco-4.1.0-upgrade-plan.md#실행-결과)에 기록했다.
 
+### vscode 환경 설정
+* dev container로 작업시, .vscode/settings.json 이 경로에 아래 내용으로 수정한다.
+```json
+{
+    "ROS2.distro": "jazzy",
+    "python.analysis.extraPaths": [
+        "/opt/ros/jazzy/lib/python3.12/site-packages",
+        "/workspace/install/multi_ppp_interfaces/lib/python3.12/site-packages"
+    ],
+    "cmake.sourceDirectory": "${workspaceFolder}/src/multi_ppp_bringup",
+    "python.autoComplete.extraPaths": [
+        "/opt/ros/jazzy/opt/gz_sim_vendor/lib/python",
+        "/opt/ros/jazzy/opt/sdformat_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_transport_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_msgs_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_math_vendor/lib/python",
+        "/opt/ros/jazzy/lib/python3.12/site-packages",
+        "/workspace/install/multi_ppp_interfaces/lib/python3.12/site-packages"
+    ]
+}
+```
+
 # 참고. mujoco studio로 실행하는 방법(WSL)
 ```sh
 cd ~/opt/mujoco-4.1.0/bin
