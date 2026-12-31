@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from math import isfinite
+from typing import TypeAlias
 
 from .behavior_state import BehaviorState
 
@@ -59,6 +60,34 @@ class StandbySample:
             and 0 <= self.pick_error_m <= MAX_TARGET_ERROR_M
             and 0 <= self.place_error_m <= MAX_TARGET_ERROR_M
         )
+
+
+@dataclass(frozen=True)
+class ObserveStandbyCommand:
+    """대기 자세에서 병목과 빈 칸을 관측하라는 외부 실행 명령."""
+
+    episode_id: int
+
+
+TaskCommand: TypeAlias = ObserveStandbyCommand
+
+
+@dataclass(frozen=True)
+class StepInput:
+    """작업 관리자가 한 단계를 판단할 때 받는 최신 입력."""
+
+    standby_sample: StandbySample | None = None
+    failure: str = ''
+    now_s: float | None = None
+    goal_time_s: float | None = None
+
+
+@dataclass(frozen=True)
+class StepResult:
+    """작업 관리자의 한 단계 판단 결과와 외부 실행 명령."""
+
+    transition: tuple[BehaviorState, BehaviorState] | None = None
+    command: TaskCommand | None = None
 
 
 class TaskManager:
@@ -146,33 +175,72 @@ class TaskManager:
             return True
         return False
 
-    def step(self, sample: StandbySample | None = None,
-             failure: str = '') -> tuple[BehaviorState, BehaviorState] | None:
-        """작업을 최대 한 상태만 앞으로 진행한다.
-
-        S0(대기)에서는 실패를 먼저 확인하고, 올바른 두 목표가 있을 때만 S1로 넘어간다.
+    def _is_recognition_timed_out(self, step_input: StepInput) -> bool:
+        """시뮬레이션 시각 기준으로 초기 인식 제한시간이 지났는지 확인한다.
 
         Args:
-            sample: 카메라와 관절에서 얻은 관측. 예: 1번 회차의 `StandbySample`.
-                아직 없으면 `None`이다.
-            failure: 관측 중 생긴 실패 원인. 예: `'observation service unavailable'`.
-                실패하지 않았으면 빈 문자열이다.
+            step_input: 현재 시뮬레이션 시각과 작업 수락 시각을 담은 입력.
+                예: `StepInput(now_s=8.0, goal_time_s=5.0)`.
 
         Returns:
-            상태가 바뀌었으면 `(이전 상태, 새 상태)`, 그대로이거나 작업이 끝났으면 `None`.
-            예: 대기 중 두 목표를 찾으면 `(BehaviorState.STANDBY, BehaviorState.PRE_APPROACH)`다.
+            제한시간에 도달했거나 넘겼으면 `True`, 아직 여유가 있거나 시각이 없으면 `False`.
+            예: `timeout_s=3.0`일 때 `now_s=8.0`, 기준 시각 `5.0`이면 `True`다.
+        """
+        if step_input.now_s is None or not isfinite(step_input.now_s):
+            return False
+        bound_s: float | None = (
+            self.session[1] if self.session is not None else step_input.goal_time_s
+        )
+        if bound_s is None or not isfinite(bound_s):
+            return False
+        return step_input.now_s - bound_s >= self.timeout_s
+
+    def _step_standby(self, step_input: StepInput) -> StepResult:
+        """S0(대기) 상태에서 관측 결과를 판단하고 전이 또는 재관측 명령을 결정한다.
+
+        Args:
+            step_input: 이번 주기에 도착한 대기 관측, 오류, 시각 정보.
+                예: `StepInput(standby_sample=sample, now_s=10.5, goal_time_s=10.0)`.
+
+        Returns:
+            전이 결과와 필요 시 대기 관측 명령을 담은 `StepResult`.
+            예: 아직 유효한 목표가 없으면 `command=ObserveStandbyCommand(episode_id=1)`이다.
+        """
+        if step_input.failure:
+            self.failure = step_input.failure
+            self.state = BehaviorState.STOP
+            return StepResult(transition=(BehaviorState.STANDBY, BehaviorState.STOP))
+        if self._is_recognition_timed_out(step_input):
+            self.failure = 'initial recognition timeout'
+            self.state = BehaviorState.STOP
+            return StepResult(transition=(BehaviorState.STANDBY, BehaviorState.STOP))
+        if self._ready(step_input.standby_sample):
+            self.state = BehaviorState.PRE_APPROACH
+            return StepResult(transition=(BehaviorState.STANDBY, BehaviorState.PRE_APPROACH))
+        if self.failure:
+            self.state = BehaviorState.STOP
+            return StepResult(transition=(BehaviorState.STANDBY, BehaviorState.STOP))
+        return StepResult(command=ObserveStandbyCommand(episode_id=self.episode_id))
+
+    def step(self, step_input: StepInput | None = None) -> StepResult:
+        """작업을 최대 한 상태만 앞으로 진행하고 필요한 외부 명령을 돌려준다.
+
+        S0(대기)에서는 실패와 제한시간을 먼저 확인하고, 올바른 두 목표가 있을 때만 S1로 넘어간다.
+
+        Args:
+            step_input: 이번 주기의 관측, 오류, 시각 정보.
+                예: `StepInput(standby_sample=sample)` 또는 입력이 없을 때 `None`이다.
+
+        Returns:
+            상태 전이와 외부 실행 명령을 담은 `StepResult`.
+            예: 대기 중 두 목표를 찾으면
+            `StepResult(transition=(BehaviorState.STANDBY, BehaviorState.PRE_APPROACH))`다.
         """
         if self.is_finished():
-            return None
+            return StepResult()
+        current_input: StepInput = step_input if step_input is not None else StepInput()
         previous: BehaviorState = self.state
         if previous is BehaviorState.STANDBY and not self.temporary:
-            self.failure = failure
-            if not failure and self._ready(sample):
-                self.state = BehaviorState.PRE_APPROACH
-            elif self.failure:
-                self.state = BehaviorState.STOP
-            else:
-                return None
-        else:
-            self.state = NEXT_STATE[previous]
-        return previous, self.state
+            return self._step_standby(current_input)
+        self.state = NEXT_STATE[previous]
+        return StepResult(transition=(previous, self.state))

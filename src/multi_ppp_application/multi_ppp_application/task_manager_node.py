@@ -11,7 +11,14 @@ from rclpy.task import Future
 from rclpy.timer import Timer
 
 from .behavior_state import BehaviorState
-from .task_manager import StandbySample, TaskManager
+from .task_manager import (
+    ObserveStandbyCommand,
+    StandbySample,
+    StepInput,
+    StepResult,
+    TaskCommand,
+    TaskManager,
+)
 
 
 def sample_from_response(data: ObserveStandby.Response, now_s: float) -> StandbySample:
@@ -63,6 +70,7 @@ class TaskManagerNode(Node):
         self.goal_time_s: float = 0.0
         self.busy: bool = False
         self.pending: Future | None = None
+        self.command_failure: str = ''
         self.server: ActionServer = ActionServer(
             self, ExecuteTask, 'execute_task', self.execute_callback,
             goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
@@ -108,45 +116,82 @@ class TaskManagerNode(Node):
                 f'pick_m={t.pick_m} place_m={t.place_m} '
                 f'pick_error_m={t.pick_error_m:.6f} place_error_m={t.place_error_m:.6f}')
 
-    def _observe(self) -> tuple[StandbySample | None, str]:
-        """관측 서비스에 요청을 보내거나, 앞서 보낸 요청의 답을 확인한다.
+    def _poll_observation(self, sim_now_s: float | None) -> tuple[StandbySample | None, str]:
+        """이미 보낸 대기 관측 요청의 응답이나 직전 명령 오류를 확인한다.
 
-        답을 기다리느라 멈추지 않으며, 한 번에 요청 하나만 보낸다.
+        답을 기다리느라 멈추지 않으며, 응답이 도착했을 때만 관측값으로 바꾼다.
+
+        Args:
+            sim_now_s: 시뮬레이션 시계가 켜져 있을 때의 현재 시각(초).
+                예: 시뮬레이션 시계가 켜져 있으면 `0.8`, 아니면 `None`이다.
 
         Returns:
             `(관측값, 실패 원인)`. 아직 답이 없으면 관측값은 `None`이고, 실패하지 않았으면
             원인은 빈 문자열이다.
-            예: 요청을 막 보냈으면 `(None, '')`, 서비스가 꺼졌으면
+            예: 응답 대기 중이면 `(None, '')`, 서비스가 꺼졌으면
             `(None, 'observation service unavailable')`이다.
         """
-        if self.camera is None or self.manager.state is not BehaviorState.STANDBY:
+        if self.command_failure:
+            failure: str = self.command_failure
+            self.command_failure = ''
+            return None, failure
+        if self.pending is None:
             return None, ''
-        if not self.camera.service_is_ready():
+        if self.camera is None or not self.camera.service_is_ready():
+            self.pending.cancel()
+            self.pending = None
             return None, 'observation service unavailable'
-        # 첫 응답 전에는 Goal 수신 시각이 확인 가능한 가장 이른 기준이다.
-        now_s: float = self.get_clock().now().nanoseconds * 1e-9
-        if self.get_clock().ros_time_is_active:
-            session: tuple[int, float] | None = self.manager.session
-            bound_s: float = session[1] if session else self.goal_time_s
-            if now_s - bound_s >= self.manager.timeout_s:
-                return None, 'initial recognition timeout'
-
-        # 처리 중인 요청이 있으면 추가 요청을 보내지 않는다.
+        if not self.pending.done():
+            return None, ''
         try:
-            if self.pending is None:
-                request = ObserveStandby.Request(episode_id=self.manager.episode_id)
-                self.pending = self.camera.call_async(request)
-                return None, ''
-            if not self.pending.done():
-                return None, ''
             response: ObserveStandby.Response = self.pending.result()
             self.pending = None
             # 전송 중 경과한 시뮬레이션 시간도 영상 나이에 포함한다.
-            if not self.get_clock().ros_time_is_active:
-                now_s = response.now_s
-            return sample_from_response(response, now_s), response.failure
+            sample_now_s: float = sim_now_s if sim_now_s is not None else response.now_s
+            return sample_from_response(response, sample_now_s), response.failure
         except Exception as error:
+            self.pending = None
             return None, f'observation failed: {error}'
+
+    def _collect_input(self) -> StepInput:
+        """작업 관리자의 한 단계 판단에 필요한 최신 입력을 모은다.
+
+        Returns:
+            관측 응답, 외부 오류, 현재 시뮬레이션 시각과 작업 수락 시각을 담은 `StepInput`.
+            예: 응답 대기 중이면 `StepInput(now_s=0.8, goal_time_s=0.2)`다.
+        """
+        clock: Clock = self.get_clock()
+        sim_now_s: float | None = (
+            clock.now().nanoseconds * 1e-9 if clock.ros_time_is_active else None
+        )
+        sample, failure = self._poll_observation(sim_now_s)
+        return StepInput(
+            standby_sample=sample,
+            failure=failure,
+            now_s=sim_now_s,
+            goal_time_s=self.goal_time_s,
+        )
+
+    def _execute(self, command: TaskCommand) -> None:
+        """작업 관리자가 결정한 외부 실행 명령을 ROS 통신으로 수행한다.
+
+        이미 처리 중인 요청이 있으면 중복 요청을 보내지 않는다.
+
+        Args:
+            command: 작업 관리자가 돌려준 실행 명령.
+                예: `ObserveStandbyCommand(episode_id=1)`.
+        """
+        if isinstance(command, ObserveStandbyCommand):
+            if self.camera is None or not self.camera.service_is_ready():
+                self.command_failure = 'observation service unavailable'
+                return
+            if self.pending is not None:
+                return
+            try:
+                request = ObserveStandby.Request(episode_id=command.episode_id)
+                self.pending = self.camera.call_async(request)
+            except Exception as error:
+                self.command_failure = f'observation failed: {error}'
 
     def _tick(self, goal: ServerGoalHandle, done: Future) -> None:
         """일정한 주기마다 작업을 한 단계 진행한다.
@@ -163,15 +208,18 @@ class TaskManagerNode(Node):
             self.manager.request_cancel()
             done.set_result(True)
             return
-        sample, failure = self._observe()
-        transition: tuple[BehaviorState, BehaviorState] | None = self.manager.step(sample, failure)
-        if transition:
-            self._report(goal, *transition)
-        elif sample and sample.captured_s > 0:
+        step_input: StepInput = self._collect_input()
+        result: StepResult = self.manager.step(step_input)
+        if result.transition:
+            self._report(goal, *result.transition)
+        elif step_input.standby_sample and step_input.standby_sample.captured_s > 0:
+            sample: StandbySample = step_input.standby_sample
             self.get_logger().info(
                 f'event=reobserve trial_id={sample.episode_id} '
                 f'age_s={sample.now_s - sample.captured_s:.3f} '
                 f'joints_ready={sample.joints_ready} targets_valid={sample.targets_valid}')
+        if result.command is not None:
+            self._execute(result.command)
         if self.manager.is_finished():
             done.set_result(True)
 
@@ -190,6 +238,7 @@ class TaskManagerNode(Node):
         # 시뮬레이션이 멈춰 있어도 취소 요청을 확인한다.
         self.manager.start(goal.request.episode_id)
         self.goal_time_s = self.get_clock().now().nanoseconds * 1e-9
+        self.command_failure = ''
         done: Future = Future()
         timer: Timer = self.create_timer(
             self.period, lambda: self._tick(goal, done), clock=self.steady_clock)
@@ -212,5 +261,6 @@ class TaskManagerNode(Node):
             if self.pending is not None:
                 self.pending.cancel()
                 self.pending = None
+            self.command_failure = ''
             self.destroy_timer(timer)
             self.busy = False
