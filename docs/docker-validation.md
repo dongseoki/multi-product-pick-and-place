@@ -15,3 +15,22 @@
 ROS 2가 설정된 셸에서 Python 테스트를 실행할 때는 `env -u PYTHONPATH uv run --locked python -m pytest -q tests`를 사용했다.
 
 원격 브랜치의 `0be9426`을 새로 복제해 Quick Start의 빌드, 볼륨 초기화, Ubuntu 실행 명령을 다시 검증했다. RTX 3060 렌더러, MuJoCo Viewer 창, ROS 2 런처와 테스트 10개를 확인했다. 재시작 후에도 GPU 접근과 볼륨 데이터가 유지됐다.
+
+## MoveIt 2 설치와 종료 시험
+
+2027-01-01에 WSL2와 Docker Desktop에서 `multi-ppp:jazzy`를 빌드했다. [설치 확인 명령](docker.md#moveit-2-설치-확인)으로 MoveIt 2 2.12.4, Setup Assistant, OMPL, RViz 2 14.1.25를 확인했다. MuJoCo 4.1.0을 불러왔고 `glxinfo -B`에서 NVIDIA D3D12 가속을 확인했다.
+
+프로젝트 패키지 3개를 빌드하고 `tests/test_episode_runner.py`와 `tests/test_robot_description.py`의 검사 13개를 통과했다.
+
+`move_group`에 v0 Xacro를 펼친 URDF와 계획 그룹이 없는 임시 SRDF를 전달했다. 궤적 실행을 끄고 `ompl_interface/OMPLPlanner`를 로드했다. `/query_planner_interface`에서 `OMPL` 응답을 확인했다. 3D 센서와 실행 제어기를 설정하지 않아 관련 오류가 기록됐다. 계획이나 이동은 요청하지 않았다.
+
+기본 실행에서는 SIGINT로 종료할 때 두 번 모두 `rclcpp::CallbackGroup` 소멸 중 종료 코드 139가 발생했다. 오류 주소는 실행 중 `libmoveit_move_group_default_capabilities.so`가 매핑된 범위에 있었다. 다음처럼 해당 라이브러리를 `move_group` 프로세스에만 미리 로드하면 같은 조회와 종료 시험이 연속 3회 종료 코드 0으로 끝났다.
+
+```bash
+# params_file은 시험에 사용할 ROS 2 파라미터 YAML 파일 경로다.
+prefix="$(ros2 pkg prefix moveit_ros_move_group)"
+LD_PRELOAD="$prefix/lib/libmoveit_move_group_default_capabilities.so" \
+  "$prefix/lib/moveit_ros_move_group/move_group" --ros-args --params-file "$params_file"
+```
+
+이 방법은 임시 시험에만 적용했다. Docker 이미지와 셸의 전역 환경 변수는 변경하지 않았다. 로봇별 설정이 준비되면 기본 실행으로 먼저 재검증한다.

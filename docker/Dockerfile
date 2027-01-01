@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-rosdep python3-setuptools python3-pytest \
     ros-jazzy-ament-copyright ros-jazzy-ament-flake8 ros-jazzy-ament-pep257 \
     ros-jazzy-forward-command-controller ros-jazzy-joint-state-broadcaster \
+    ros-jazzy-moveit ros-jazzy-rviz2 \
     ros-jazzy-mujoco-ros2-control ros-jazzy-robot-state-publisher \
     ros-jazzy-xacro \
     && rm -rf /var/lib/apt/lists/*
