@@ -22,9 +22,10 @@ install(DIRECTORY config
 
 set(V0_SCENE "${CMAKE_CURRENT_SOURCE_DIR}/../../scenes/v0.xml")
 set(V0_ROBOT "${CMAKE_CURRENT_SOURCE_DIR}/../../scenes/_mycobot/robot.xml")
-if(NOT EXISTS "${V0_SCENE}" OR NOT EXISTS "${V0_ROBOT}")
+set(V0_URDF "${CMAKE_CURRENT_SOURCE_DIR}/../../scenes/_mycobot/mycobot.urdf")
+if(NOT EXISTS "${V0_SCENE}" OR NOT EXISTS "${V0_ROBOT}" OR NOT EXISTS "${V0_URDF}")
   message(FATAL_ERROR
-    "MuJoCo v0 assets are missing. Run scripts/prepare_v0_robot.py before colcon build.")
+    "Missing MuJoCo or ROS v0 model. Run scripts/prepare_v0_robot.py before colcon build.")
 endif()
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../scenes/"

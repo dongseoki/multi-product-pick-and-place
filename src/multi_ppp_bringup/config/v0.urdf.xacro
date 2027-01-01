@@ -5,36 +5,18 @@
   <xacro:arg name="sim_speed_factor" default="1.0"/>
   <xacro:arg name="auto_register_cameras" default="true"/>
 
-  <!-- MuJoCo renders the robot from the MJCF; this chain declares ROS joints. -->
+  <!-- 같은 제조사 원본에서 MuJoCo 모델과 함께 생성한 링크·관절을 사용한다. -->
+  <xacro:include filename="$(find multi_ppp_bringup)/scenes/_mycobot/mycobot.urdf"/>
+
+  <!-- S0 인식 결과의 기준인 base는 v0의 로봇 설치 원점 g_base와 일치한다. -->
   <link name="base"/>
-  <link name="link_1"/>
-  <link name="link_2"/>
-  <link name="link_3"/>
-  <link name="link_4"/>
-  <link name="link_5"/>
-  <link name="link_6"/>
-  <link name="gripper"/>
-  <joint name="joint2_to_joint1" type="continuous">
-    <parent link="base"/><child link="link_1"/><axis xyz="0 0 1"/>
+  <joint name="base_to_g_base" type="fixed">
+    <parent link="base"/>
+    <child link="g_base"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
-  <joint name="joint3_to_joint2" type="continuous">
-    <parent link="link_1"/><child link="link_2"/><axis xyz="0 0 1"/>
-  </joint>
-  <joint name="joint4_to_joint3" type="continuous">
-    <parent link="link_2"/><child link="link_3"/><axis xyz="0 0 1"/>
-  </joint>
-  <joint name="joint5_to_joint4" type="continuous">
-    <parent link="link_3"/><child link="link_4"/><axis xyz="0 0 1"/>
-  </joint>
-  <joint name="joint6_to_joint5" type="continuous">
-    <parent link="link_4"/><child link="link_5"/><axis xyz="0 0 1"/>
-  </joint>
-  <joint name="joint6output_to_joint6" type="continuous">
-    <parent link="link_5"/><child link="link_6"/><axis xyz="0 0 1"/>
-  </joint>
-  <joint name="gripper_controller" type="continuous">
-    <parent link="link_6"/><child link="gripper"/><axis xyz="0 0 1"/>
-  </joint>
+
+  <!-- 파지 중심을 추가할 때는 gripper_base에 고정 링크로 연결한다. -->
 
   <ros2_control name="MujocoSystem" type="system">
     <hardware>

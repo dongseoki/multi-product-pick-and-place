@@ -17,7 +17,8 @@ uv run --locked --with trimesh==5.2.2 --with pycollada==0.9.3 \
 uv run --locked python scripts/check_v0_scene.py --viewer
 ```
 
-- [`prepare_v0_robot.py`](scripts/prepare_v0_robot.py)는 고정 버전의 제조사 로봇팔·그리퍼 모델을 내려받아 MuJoCo 형식으로 변환한다. `scenes/v0.xml`이 읽는 `robot.xml`과 메시 파일을 `scenes/_mycobot/`에 생성한다. 이 파일들은 Git에 포함되지 않아 새로 클론한 뒤 한 번 생성해야 한다.
+- [`prepare_v0_robot.py`](scripts/prepare_v0_robot.py)는 같은 버전의 제조사 로봇팔·그리퍼 모델에서 MuJoCo용 `robot.xml`, ROS 2용 `mycobot.urdf`와 공용 메시 파일을 생성한다. 생성 위치는 `scenes/_mycobot/`이며 Git에 포함되지 않는다. 새로 클론했거나 기존 폴더에 `mycobot.urdf`가 없다면 위의 모델 준비 명령을 한 번 실행한 뒤 `colcon build`를 진행한다.
+  - [`v0.urdf.xacro`](src/multi_ppp_bringup/config/v0.urdf.xacro)는 생성된 URDF를 불러와 프로젝트의 `base` 좌표계와 `ros2_control` 설정을 연결한다. 프로젝트 전용 링크는 재생성 시 덮어쓰는 URDF 대신 이 Xacro에 추가한다.
   - 원본 urdf 경로: https://github.com/elephantrobotics/mycobot_ros2/blob/25bec49559ba119395f4d335d3da230bdad494d8/mycobot_description/urdf/mycobot_280_m5/mycobot_280_m5_adaptive_gripper.urdf
     - 25bec49라는 커밋기준 고정 URDF 파일 이용한다.
 - [`check_v0_scene.py`](scripts/check_v0_scene.py)는 장면을 불러와 병 4개의 배치, 목표 칸이 비어 있는지, 대기 1초 동안 병이 안정적으로 놓여 있는지를 검사한다. 검사를 통과하면 `--viewer` 옵션으로 대기 자세의 MuJoCo 뷰어를 연다. 터미널에서 검사 결과만 보려면 `--viewer`를 빼고 실행한다.

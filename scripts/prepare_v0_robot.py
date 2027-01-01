@@ -1,6 +1,7 @@
-"""scenes/v0.xml이 불러올 제조사 로봇 파일을 로컬에 만든다."""
+"""같은 제조사 원본으로 MuJoCo 장면과 ROS 2에 쓸 로봇 파일을 만든다."""
 
 import logging
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
@@ -116,11 +117,41 @@ def copy_meshes(include: ET.Element, source_dir: Path) -> None:
         mesh.set("file", f"_mycobot/{asset.name}")
 
 
+def build_ros_urdf(source: ET.Element) -> ET.Element:
+    """제조사 로봇의 부품과 관절을 ROS 2가 읽을 수 있는 로봇 설명(URDF)으로 옮긴다.
+
+    Args:
+        source: 부품 모양 파일을 OBJ 형식으로 바꾼 제조사 모델의 최상위 요소.
+            예: `download_and_prepare_urdf(directory)`가 돌려준 두 번째 값.
+
+    Returns:
+        ROS 패키지 안의 모양 파일을 참조하는 로봇 요소.
+        예: 첫 링크의 이름은 `g_base`다.
+
+    Raises:
+        KeyError: 부품 모양을 나타내는 mesh 요소에 파일 이름이 없는 경우.
+    """
+    # MuJoCo 전용 변환 옵션과 제조사 Xacro의 불필요한 속성은 제외한다.
+    robot = ET.Element("robot", name="mycobot_280_m5")
+    for element in source:
+        if element.tag in ("link", "joint"):
+            robot.append(deepcopy(element))
+    for mesh in robot.iter("mesh"):
+        filename = mesh.attrib["filename"]
+        mesh.set("filename", f"package://multi_ppp_bringup/scenes/_mycobot/{filename}")
+    return robot
+
+
 def main() -> None:
-    """제조사 로봇을 내려받아 v0 장면이 불러올 파일을 `scenes/_mycobot/`에 만든다.
+    """제조사 로봇을 내려받아 MuJoCo와 ROS 2용 파일을 `scenes/_mycobot/`에 만든다.
 
     Raises:
         URLError: 제조사 파일을 내려받지 못한 경우.
+        ModuleNotFoundError: 부품 모양 변환에 필요한 trimesh가 설치되지 않은 경우.
+        OSError: 파일을 읽거나 출력 폴더에 저장할 수 없는 경우.
+        KeyError: 제조사 모델에 부품 모양 파일 이름이 누락된 경우.
+        ET.ParseError: 로봇이나 부품 모양 파일의 XML 형식이 잘못된 경우.
+        ValueError: MuJoCo가 로봇 모델을 불러올 수 없는 경우.
         RuntimeError: 내려받은 모델의 구성이 예상과 다른 경우.
     """
     with TemporaryDirectory(prefix="mycobot-v0-build-") as directory:
@@ -131,9 +162,10 @@ def main() -> None:
         logger.info("event=write_robot_assets output=%s", OUTPUT)
         OUTPUT.mkdir(exist_ok=True)
         copy_meshes(include, Path(directory))
-        ET.indent(include)
-        ET.ElementTree(include).write(OUTPUT / "robot.xml", encoding="utf-8")
-    print(f"Prepared {OUTPUT / 'robot.xml'}")
+        for filename, root in (("robot.xml", include), ("mycobot.urdf", build_ros_urdf(source))):
+            ET.indent(root)
+            ET.ElementTree(root).write(OUTPUT / filename, encoding="utf-8")
+            print(f"Prepared {OUTPUT / filename}")
 
 
 if __name__ == "__main__":
