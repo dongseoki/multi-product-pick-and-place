@@ -16,7 +16,13 @@
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
 
-  <!-- 파지 중심을 추가할 때는 gripper_base에 고정 링크로 연결한다. -->
+  <!-- 두 손가락 사이의 파지 중심을 gripper_base 기준으로 고정한다. -->
+  <link name="gripper_tcp"/>
+  <joint name="gripper_base_to_gripper_tcp" type="fixed">
+    <parent link="gripper_base"/>
+    <child link="gripper_tcp"/>
+    <origin xyz="-0.00062 0.054 -0.0085" rpy="0 0 0"/>
+  </joint>
 
   <ros2_control name="MujocoSystem" type="system">
     <hardware>
