@@ -34,3 +34,5 @@ LD_PRELOAD="$prefix/lib/libmoveit_move_group_default_capabilities.so" \
 ```
 
 이 방법은 임시 시험에만 적용했다. Docker 이미지와 셸의 전역 환경 변수는 변경하지 않았다. 로봇별 설정이 준비되면 기본 실행으로 먼저 재검증한다.
+
+**로봇별 설정으로 재검증** — 같은 날 실제 SRDF와 계획 설정을 넣은 기본 실행에서도 종료 오류가 재현됐다. [계획 서버 런처](../src/multi_ppp_moveit_config/launch/move_group.launch.py)에서 `move_group`에만 위 방법을 적용해 정상 종료를 확인했다. [설정 시험](../tests/test_moveit_config.py)이 기동과 정상 종료를 매번 검사한다.

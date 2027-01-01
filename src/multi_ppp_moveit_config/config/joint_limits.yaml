@@ -1,0 +1,13 @@
+# 6-5-2-B에서 합의한 가상 팔의 공통 한도다. 위치 범위는 URDF를 따른다.
+# 150 °/s와 200 °/s²를 rad/s와 rad/s²로 환산했다. S1의 0.5 배율은 요청에서 적용한다.
+joint_limits:
+  joint2_to_joint1: &arm_limits
+    has_velocity_limits: true
+    max_velocity: 2.618
+    has_acceleration_limits: true
+    max_acceleration: 3.491
+  joint3_to_joint2: *arm_limits
+  joint4_to_joint3: *arm_limits
+  joint5_to_joint4: *arm_limits
+  joint6_to_joint5: *arm_limits
+  joint6output_to_joint6: *arm_limits
