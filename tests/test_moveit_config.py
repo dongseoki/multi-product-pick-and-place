@@ -1,6 +1,8 @@
 """설치된 v0 MoveIt 계획 서버의 설정과 종료를 이동 명령 없이 검사한다."""
 
 from collections.abc import Iterator
+import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -8,13 +10,17 @@ import signal
 import subprocess
 from xml.etree import ElementTree as ET
 
+import numpy as np
 import pytest
 
 if shutil.which("ros2") is None:
     pytest.skip("ROS 2 환경 필요", allow_module_level=True)
 
 import rclpy
-from moveit_msgs.srv import GetGroupUrdf, GetStateValidity, QueryPlannerInterfaces
+from moveit_msgs.msg import RobotState
+from moveit_msgs.srv import (
+    GetGroupUrdf, GetPositionFK, GetPositionIK, GetStateValidity, QueryPlannerInterfaces,
+)
 from rclpy.action import get_action_names_and_types
 from rclpy.node import Node
 from rclpy.parameter import parameter_value_to_python
@@ -28,6 +34,21 @@ ARM_JOINTS: tuple[str, ...] = (
 STANDBY_RAD: tuple[float, ...] = (
     1.50378043, -0.40376298, 1.85230090, 1.57115064, -1.63831924, -3.01996357,
 )
+OPEN_RAD: float = 0.15
+
+# P1-C1의 병목 중심에서 월드 +Z로 45 mm 위가 S1 접근 목표다. 시험 비교에만 쓴다.
+P1_NECK_M: tuple[float, float, float] = (0.18399984, -0.07437967, 0.118)
+APPROACH_HEIGHT_M: float = 0.045
+TARGET_M: np.ndarray = np.add(P1_NECK_M, (0.0, 0.0, APPROACH_HEIGHT_M))
+# 롤·피치·요 (0°, 0°, −90°)를 나타내는 회전 행렬이다.
+TARGET_ROTATION: np.ndarray = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+# 6-5-2-D에서 합의한 역기구학 검산 기준이다. S1의 이동 허용 오차와는 다르다.
+MAX_POSITION_ERROR_MM: float = 0.1
+MAX_ROTATION_ERROR_DEG: float = 0.1
+# KDL은 같은 시작 자세에서도 가끔 실패한다. 기본 0.05초 대신 1초를 주고 세 번까지 푼다.
+IK_TIMEOUT_S: int = 1
+IK_ATTEMPTS: int = 3
+MUJOCO_PYTHON: Path = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "python"
 
 
 @pytest.fixture(scope="module")
@@ -158,3 +179,117 @@ def test_standby_self_collision(planning_client: Node, angle_rad: float, valid: 
     if not valid:
         assert any({c.contact_body_1, c.contact_body_2} == {"gripper_left3", "gripper_right3"}
                    for c in state.contacts)
+
+
+def solve_approach(node: Node) -> RobotState:
+    """대기 자세에서 시작해 P1-C1 접근 목표에 맞는 관절각을 구한다(역기구학).
+
+    Args:
+        node: 계획 서버에 질의할 ROS 노드. 예: `planning_client` 픽스처가 만든 노드.
+
+    Returns:
+        그리퍼 각도까지 담긴 로봇 상태. 예: 첫 번째 팔 관절은 약 `1.366` rad다.
+
+    Raises:
+        AssertionError: 서비스가 없거나 정해진 횟수 안에 해를 찾지 못한 경우.
+    """
+    client = node.create_client(GetPositionIK, "/compute_ik")
+    assert client.wait_for_service(timeout_sec=5)
+    request = GetPositionIK.Request()
+    query = request.ik_request
+    query.group_name = "arm"
+    query.avoid_collisions = True
+    query.timeout.sec = IK_TIMEOUT_S
+    query.robot_state.joint_state.name = [*ARM_JOINTS, "gripper_controller"]
+    query.robot_state.joint_state.position = [*STANDBY_RAD, OPEN_RAD]
+    query.pose_stamped.header.frame_id = "base"
+    pose = query.pose_stamped.pose
+    pose.position.x, pose.position.y, pose.position.z = map(float, TARGET_M)
+    pose.orientation.z, pose.orientation.w = -math.sqrt(0.5), math.sqrt(0.5)
+
+    for _ in range(IK_ATTEMPTS):
+        future = client.call_async(request)
+        rclpy.spin_until_future_complete(node, future, timeout_sec=5)
+        assert future.done()
+        if future.result().error_code.val == 1:
+            return future.result().solution
+    pytest.fail(f"역기구학을 {IK_ATTEMPTS}번 모두 풀지 못함")
+
+
+def moveit_tcp_pose(node: Node, state: RobotState) -> tuple[np.ndarray, np.ndarray]:
+    """MoveIt의 순기구학으로 관절각에서 손끝 자세를 구한다.
+
+    Args:
+        node: 계획 서버에 질의할 ROS 노드. 예: `planning_client` 픽스처가 만든 노드.
+        state: 관절각이 담긴 로봇 상태. 예: `solve_approach()`의 반환값.
+
+    Returns:
+        `(위치, 방향)`. 위치는 `base` 기준 `[x, y, z]`(m), 방향은 3×3 회전 행렬이다.
+        예: P1-C1 접근 자세의 위치는 약 `[0.184, -0.074, 0.163]`이다.
+
+    Raises:
+        AssertionError: 서비스가 없거나 제한시간 안에 응답하지 않은 경우.
+    """
+    client = node.create_client(GetPositionFK, "/compute_fk")
+    assert client.wait_for_service(timeout_sec=5)
+    request = GetPositionFK.Request(fk_link_names=["gripper_tcp"], robot_state=state)
+    request.header.frame_id = "base"
+    future = client.call_async(request)
+    rclpy.spin_until_future_complete(node, future, timeout_sec=5)
+    assert future.done()
+    pose = future.result().pose_stamped[0].pose
+    q = pose.orientation
+    # 단위 사원수(회전을 나타내는 숫자 4개)를 회전 행렬로 바꾼다.
+    v = np.array([q.x, q.y, q.z])
+    cross = np.array([[0, -q.z, q.y], [q.z, 0, -q.x], [-q.y, q.x, 0]])
+    rotation = (q.w**2 - v @ v) * np.eye(3) + 2 * np.outer(v, v) + 2 * q.w * cross
+    return np.array([pose.position.x, pose.position.y, pose.position.z]), rotation
+
+
+def assert_reaches_target(position_m: np.ndarray, rotation: np.ndarray) -> None:
+    """손끝 자세가 접근 목표와 합의한 오차 안에서 일치하는지 확인한다.
+
+    Args:
+        position_m: 손끝의 `[x, y, z]` 위치(m). 예: `np.array([0.184, -0.0744, 0.163])`.
+        rotation: 손끝 방향을 나타내는 3×3 회전 행렬. 예: `TARGET_ROTATION`.
+
+    Raises:
+        AssertionError: 위치가 0.1 mm 또는 방향이 0.1°보다 많이 벗어난 경우.
+    """
+    error_mm = 1000 * np.linalg.norm(position_m - TARGET_M)
+    # 두 방향 사이의 최소 회전각이다. 작은 각도에서도 정확하도록 행렬 차이로 구한다.
+    half_sine = np.linalg.norm(rotation - TARGET_ROTATION) / (2 * math.sqrt(2))
+    error_deg = math.degrees(2 * math.asin(min(1.0, half_sine)))
+    assert error_mm <= MAX_POSITION_ERROR_MM
+    assert error_deg <= MAX_ROTATION_ERROR_DEG
+
+
+def test_approach_inverse_kinematics(planning_client: Node) -> None:
+    """P1-C1 접근 목표의 역기구학 해가 MoveIt과 MuJoCo 양쪽에서 목표 자세로 돌아온다."""
+    if not MUJOCO_PYTHON.exists():
+        pytest.skip("MuJoCo 대조에 uv sync로 만든 .venv 필요")
+    # Given: 서버가 쓰는 팔 관절의 위치 한도를 읽는다.
+    model = planning_client.create_client(GetGroupUrdf, "/get_urdf")
+    assert model.wait_for_service(timeout_sec=5)
+    group = model.call_async(GetGroupUrdf.Request(group_name="arm"))
+    rclpy.spin_until_future_complete(planning_client, group, timeout_sec=5)
+    robot = ET.fromstring(group.result().urdf_string)
+
+    # When: 자체 충돌이 없는 해를 구하고 MuJoCo에서도 같은 관절각의 손끝을 계산한다.
+    state = solve_approach(planning_client)
+    angles_rad = dict(zip(state.joint_state.name, state.joint_state.position, strict=True))
+    arm_rad = [angles_rad[name] for name in ARM_JOINTS]
+    script = MUJOCO_PYTHON.parents[2] / "scripts" / "print_tcp_pose.py"
+    env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    command = [str(MUJOCO_PYTHON), str(script), "--", *map(str, arm_rad)]
+    output = subprocess.run(command, env=env, capture_output=True, text=True, check=True, timeout=30)
+    mujoco_pose = json.loads(output.stdout)
+
+    # Then: 팔은 한도 안에 있고 그리퍼는 열려 있으며 두 모델의 손끝이 목표와 일치한다.
+    for name, angle_rad in zip(ARM_JOINTS, arm_rad, strict=True):
+        limit = robot.find(f"joint[@name='{name}']/limit")
+        assert limit is not None
+        assert float(limit.attrib["lower"]) <= angle_rad <= float(limit.attrib["upper"]), name
+    assert angles_rad["gripper_controller"] == pytest.approx(OPEN_RAD)
+    assert_reaches_target(*moveit_tcp_pose(planning_client, state))
+    assert_reaches_target(np.array(mujoco_pose["position_m"]), np.array(mujoco_pose["rotation"]))

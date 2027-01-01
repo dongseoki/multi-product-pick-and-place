@@ -310,6 +310,7 @@ $RECYCLE.BIN/
 /scripts/*
 !/scripts/plot_v0_static_torque.py
 !/scripts/logging_config.py
+!/scripts/print_tcp_pose.py
 /logs/
 pyvenv.cfg
 .venv
