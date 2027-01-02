@@ -1,0 +1,18 @@
+{
+  "ai-usage-report": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/ai_usage_report.py\" --agent antigravity --event start",
+        "timeout": 10
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/ai_usage_report.py\" --agent antigravity --event stop",
+        "timeout": 10
+      }
+    ]
+  }
+}

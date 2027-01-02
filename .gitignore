@@ -312,6 +312,7 @@ $RECYCLE.BIN/
 !/scripts/logging_config.py
 !/scripts/print_tcp_pose.py
 !/scripts/check_commit_msg.py
+!/scripts/ai_usage_report.py
 /logs/
 pyvenv.cfg
 .venv
