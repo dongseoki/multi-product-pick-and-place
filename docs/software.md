@@ -83,7 +83,7 @@ flowchart LR
 | 작업 노드 | 작업 수락·거절, FSM 호출, 피드백·결과 전송과 취소 처리 | task_runner.py, task_manager_node.py |
 | Episode Manager | 회차 운영, 환경 준비와 작업 시작 정책, 회차 집계 | episode_manager.py |
 | Episode Stop Monitor | 회차 중단 사유에 해당하는 지 감시, 중단 요청을 Episode Manager에 전달해 정상 명령을 차단한다. | episode_stop_monitor.py |
-| Task Manager | FSM을 관리한다. 계획을 요청하고 팔·그리퍼 액션의 목표 전송, 결과 처리, 취소를 맡는다. 액션 결과와 유효한 I-06 추정·관절 정보를 바탕으로 상태를 전이한다. | task_manager.py |
+| Task Manager | FSM을 관리한다. 계획을 요청하고 팔 액션의 목표 전송, 결과 처리, 취소와 그리퍼 위치 명령을 맡는다. 액션 결과와 유효한 I-06 추정·관절 정보를 바탕으로 상태를 전이한다. | task_manager.py |
 | Motion Planner | 목표 자세에 대한 팔의 관절 궤적을 계산해 Task Manager에 반환한다. | motion_planner.py |
 | Gripper Controller | 그리퍼 위치 명령을 받고, 열림 여부는 관절 관측으로 확인한다. | ros2_control 제어기 설정 |
 | Environment Interface | 환경 인터페이스. | environment_interface.py |
@@ -118,3 +118,17 @@ flowchart LR
 
 ### 참고 자료
 [`ros2_연동_구조도.md`](ros2_연동_구조도.md)
+
+### MuJoCo 팔 궤적 실행 연결 (6-5-3-C)
+
+[시뮬레이터 런처](../src/multi_ppp_bringup/launch/multi_ppp_launch.py)의 `simulation_only:=true`는 자동 회차와 작업 노드를 생략한다. [MoveIt 런처](../src/multi_ppp_moveit_config/launch/move_group.launch.py)는 기본적으로 계획만 허용한다. 별도로 `allow_trajectory_execution:=true`를 지정하면 시뮬레이션 시각을 쓰고 아래 경로를 연다.
+
+| 보낸 곳 | 받는 곳 | 내용 |
+|---|---|---|
+| S0 초기화 | `/arm_trajectory_controller/joint_trajectory` | 4 ms 뒤 대기 각도를 목표로 하는 팔 6축 한 점 |
+| S0 초기화 | `/gripper_position_controller/commands` | 그리퍼 열림 0.15 rad |
+| [ArmExecution.send](../src/multi_ppp_application/multi_ppp_application/arm_execution.py) | MoveIt의 `/execute_trajectory` | 미리 검증한 팔 6축 궤적 한 건 |
+| MoveIt | `/arm_trajectory_controller/follow_joint_trajectory` | 시간에 따른 목표 각도와 실행 결과 |
+| 관절 상태 발행기 | `/joint_states` | 팔과 그리퍼가 실제로 유지한 각도와 속도 |
+
+[단독 시험](../tests/test_arm_execution.py)에서만 이 경로로 대기 궤적을 보낸다. 실행 요청은 비동기이며 ROS 액션 상태와 MoveIt 결과 코드가 모두 성공해야 한다. 실제 시간 5초가 지나면 실패를 알리고 수락된 요청의 취소를 시도한다. 취소 요청은 물리적 정지를 보증하지 않는다. 작업 노드 연결은 6-5-4에서 진행한다.
