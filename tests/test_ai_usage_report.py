@@ -12,7 +12,9 @@ from ai_usage_report import (
     KST,
     format_progress_bar,
     format_reset_time_kst,
+    handle_claude_statusline,
     handle_hook_event,
+    render_watch_snapshot,
 )
 
 
@@ -299,3 +301,83 @@ def test_progress_bar_reset_time_and_cli_fail_open() -> None:
     assert reset_str == "내일 오전 1시 05분"
     assert cli.returncode == 0
     assert cli.stdout.strip() == "{}"
+
+
+def test_claude_statusline_caches_five_hour_limit_and_watch_renders_history(
+    tmp_path: Path,
+) -> None:
+    """Claude statusLine 캐시로 5시간 한도가 표시되고 --watch 화면에 최근 이력이 출력되는지 검증한다."""
+    # Given: Claude 트랜스크립트와 세션 시작(15%) -> 종료(20%) statusLine 페이로드 준비
+    transcript = tmp_path / "claude_limit.jsonl"
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    now = datetime(2027, 1, 2, 13, 40, tzinfo=KST)
+    reset_epoch = int(datetime(2027, 1, 2, 17, 10, tzinfo=KST).timestamp())
+    _write_jsonl(
+        transcript,
+        [
+            {
+                "message": {
+                    "id": "m1",
+                    "usage": {
+                        "input_tokens": 100,
+                        "cache_creation_input_tokens": 0,
+                        "cache_read_input_tokens": 400,
+                        "output_tokens": 50,
+                    },
+                }
+            }
+        ],
+    )
+    status_start = {
+        "session_id": "claude-sess-1",
+        "rate_limits": {"five_hour": {"used_percentage": 15.0, "resets_at": reset_epoch}},
+    }
+    status_end = {
+        "session_id": "claude-sess-1",
+        "rate_limits": {"five_hour": {"used_percentage": 20.0, "resets_at": reset_epoch}},
+    }
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "ai_usage_report.py"
+
+    # When: statusLine 시작 -> start 훅 -> statusLine 갱신 -> stop 훅 -> watch 스냅샷 및 CLI statusline 실행
+    handle_claude_statusline(
+        json.dumps(status_start), status_start, git_dir=git_dir, forward_to_orca=False
+    )
+    handle_hook_event(
+        "claude",
+        "start",
+        {"session_id": "claude-sess-1", "transcript_path": str(transcript)},
+        git_dir=git_dir,
+        now=now,
+    )
+    handle_claude_statusline(
+        json.dumps(status_end), status_end, git_dir=git_dir, forward_to_orca=False
+    )
+    stop_res = handle_hook_event(
+        "claude",
+        "stop",
+        {"session_id": "claude-sess-1", "transcript_path": str(transcript)},
+        git_dir=git_dir,
+        now=now,
+    )
+    watch_text = render_watch_snapshot(git_dir)
+    status_cli = subprocess.run(
+        [sys.executable, str(script_path), "--agent", "claude", "--event", "statusline"],
+        input="{}",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    # Then: Claude 5시간 한도와 watch 이력이 표시되고 statusline CLI stdout은 비어 있다
+    msg = stop_res["systemMessage"]
+    assert "세션 시작  15%  ███░░░░░░░░░░░░░░░░░" in msg
+    assert "현재       20%  ████░░░░░░░░░░░░░░░░" in msg
+    assert "이번 턴 약 5%p · 세션 누적 약 5%p" in msg
+    assert "남은 한도 80%" in msg
+    assert "오늘 오후 5시 10분" in msg
+    assert "[최근 기록]" in watch_text
+    assert "[Claude Code]" in watch_text
+    assert "5h 20%" in watch_text
+    assert status_cli.returncode == 0
+    assert status_cli.stdout == ""

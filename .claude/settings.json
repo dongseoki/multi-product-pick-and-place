@@ -1,4 +1,8 @@
 {
+  "statusLine": {
+    "type": "command",
+    "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/ai_usage_report.py\" --agent claude --event statusline"
+  },
   "hooks": {
     "UserPromptSubmit": [
       {
