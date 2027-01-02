@@ -79,7 +79,7 @@ ros2 launch multi_ppp_bringup multi_ppp_launch.py
 
 기존 컨테이너를 재시작하면 이전 이미지가 그대로 사용된다. Dockerfile 변경 후에는 이미지를 다시 빌드하고 위의 실행 절차에 따라 새 컨테이너를 만든다. 기존 컨테이너를 보관하려면 중지한 뒤 `docker rename multi-ppp-dev multi-ppp-dev-backup`으로 이름을 바꾼다. 같은 작업 볼륨을 사용하는 두 컨테이너에서 동시에 빌드하지 않는다.
 
-컨테이너의 Bash에서 다음 명령으로 계획 서버, 설정 도구, 시각화 도구, OMPL 플래너와 ROS 2 메시지를 확인한다. MuJoCo를 실행할 필요는 없다.
+컨테이너의 Bash에서 다음 명령으로 계획 서버, 설정 도구, 시각화 도구, OMPL 플래너, 팔 궤적 제어기와 ROS 2 메시지를 확인한다. MuJoCo를 실행할 필요는 없다.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -87,10 +87,11 @@ ros2 pkg executables moveit_ros_move_group
 ros2 pkg executables moveit_setup_assistant
 ros2 pkg executables rviz2
 ros2 pkg prefix moveit_planners_ompl
+ros2 pkg prefix joint_trajectory_controller
 ros2 interface show moveit_msgs/action/MoveGroup
 ```
 
-실행 파일 목록에 각각 `move_group`, `moveit_setup_assistant`, `rviz2`가 나오고 OMPL 설치 경로와 액션 정의가 출력되면 설치를 확인할 수 있다. 로봇별 계획 그룹과 관절 한도는 별도의 MoveIt 설정에서 지정한다. 기존 `multi_ppp_launch.py`는 MoveIt 계획 서버를 시작하지 않는다.
+실행 파일 목록에 각각 `move_group`, `moveit_setup_assistant`, `rviz2`가 나오고 OMPL과 팔 궤적 제어기의 설치 경로 및 액션 정의가 출력되면 설치를 확인할 수 있다. 로봇별 계획 그룹과 관절 한도는 별도의 MoveIt 설정에서 지정한다. 기존 `multi_ppp_launch.py`는 MoveIt 계획 서버를 시작하지 않는다.
 
 ## 종료와 재접속
 

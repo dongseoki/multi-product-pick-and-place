@@ -14,6 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-jazzy-xacro \
     && rm -rf /var/lib/apt/lists/*
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-joint-trajectory-controller \
+    && rm -rf /var/lib/apt/lists/*
+
 ARG USER_UID=1000
 ARG USER_GID=1000
 RUN set -eux; \
