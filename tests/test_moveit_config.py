@@ -1,6 +1,9 @@
 """설치된 v0 MoveIt 계획 서버의 설정과 종료를 이동 명령 없이 검사한다."""
 
+from __future__ import annotations
+
 from collections.abc import Iterator
+from dataclasses import replace
 import json
 import math
 import os
@@ -9,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -18,7 +22,7 @@ if shutil.which("ros2") is None:
     pytest.skip("ROS 2 환경 필요", allow_module_level=True)
 
 import rclpy
-from moveit_msgs.msg import PlanningSceneComponents, RobotState
+from moveit_msgs.msg import MotionPlanResponse, MoveItErrorCodes, PlanningSceneComponents, RobotState
 from moveit_msgs.srv import (
     ApplyPlanningScene, GetGroupUrdf, GetPlanningScene, GetPositionFK, GetPositionIK,
     GetStateValidity, QueryPlannerInterfaces,
@@ -27,11 +31,18 @@ from rclpy.action import get_action_names_and_types
 from rclpy.node import Node
 from rclpy.parameter import parameter_value_to_python
 from rclpy.parameter_client import AsyncParameterClient
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from src.multi_ppp_application.multi_ppp_application.planning_obstacles import (
     Obstacle, build_obstacles,
 )
 from src.multi_ppp_application.multi_ppp_application.planning_scene import planning_scene_diff
+from src.multi_ppp_application.multi_ppp_application.s1_planning import (
+    S1Planner, _check_points, _checked_path,
+)
+
+if TYPE_CHECKING:
+    from src.vision_targets import Target
 
 # 6-5-1에서 확인한 팔의 관절 순서와 대기 자세다.
 ARM_JOINTS: tuple[str, ...] = (
@@ -306,11 +317,14 @@ def test_approach_inverse_kinematics(planning_client: Node) -> None:
 
 
 @pytest.fixture(scope="module")
-def obstacles() -> list[Obstacle]:
-    """P1-C1 장면을 촬영하고 영상에서 추정한 위치만으로 장애물을 만든다.
+def camera_targets() -> tuple[Target, Target]:
+    """P1-C1 장면을 촬영하고 같은 두 영상에서 목표와 주변 물체의 위치를 구한다.
 
     Returns:
-        안전 여유를 더한 장애물 20개. 예: 마지막 항목은 집을 병의 병목이다.
+        집을 병과 배치부의 추정값 쌍. 예: 첫 항목의 병목 높이는 0.118 m다.
+
+    Raises:
+        ValueError: 시험 장면이나 보정 정보가 잘못된 경우.
     """
     packages = sorted(MUJOCO_PYTHON.parents[1].glob("lib/python*/site-packages"))
     if not packages:
@@ -323,7 +337,23 @@ def obstacles() -> list[Obstacle]:
     from src.calibration import Calibration
 
     model, data = make_scene(0)
-    return build_obstacles(*estimate(take_photos(model, data), Calibration(model)))
+    return estimate(take_photos(model, data), Calibration(model))
+
+
+@pytest.fixture(scope="module")
+def obstacles(camera_targets: tuple[Target, Target]) -> list[Obstacle]:
+    """촬영 결과로 경로를 계획할 때 피해야 하는 물체를 만든다.
+
+    Args:
+        camera_targets: 투입부와 배치부의 영상 추정값. 예: `camera_targets` 픽스처의 결과.
+
+    Returns:
+        안전 여유를 더한 장애물 20개. 예: 마지막 항목은 집을 병의 병목이다.
+
+    Raises:
+        ValueError: 영상에서 물체를 찾을 수 없거나 박스가 벨트 밖에 있는 경우.
+    """
+    return build_obstacles(*camera_targets)
 
 
 def register(node: Node, items: list[Obstacle]) -> GetPlanningScene.Response:
@@ -420,3 +450,128 @@ def test_pose_inside_bottle_is_rejected(planning_client: Node, obstacles: list[O
     assert not blocked.valid
     assert "target_body" in touched
     assert cleared.valid, cleared.contacts
+
+
+def test_s1_camera_path(planning_client: Node, camera_targets: tuple[Target, Target],
+                        obstacles: list[Obstacle]) -> None:
+    """같은 영상에서 얻은 장애물과 목표로 열린 대기 자세부터 S1 접근 경로를 구한다."""
+    # Given: 이번 회차의 카메라 추정값으로 장애물과 목표를 준비한다.
+    register(planning_client, obstacles)
+    pick, place = camera_targets
+    planner = S1Planner(planning_client)
+
+    # When: 실제 이동 명령 없이 팔 경로만 요청한다.
+    path = planner.plan_approach(pick, place, STANDBY_RAD, 2.0)
+
+    # Then: 대기 자세에서 시작하고 열린 채로 추정한 병목 위에 도착한다.
+    assert tuple(path.joint_names) == ARM_JOINTS
+    assert path.points[0].positions == pytest.approx(STANDBY_RAD)
+    end = RobotState()
+    end.joint_state.name = [*ARM_JOINTS, "gripper_controller"]
+    end.joint_state.position = [*path.points[-1].positions, OPEN_RAD]
+    position, rotation = moveit_tcp_pose(planning_client, end)
+    expected_m = np.add(pick.position_m, (0.0, 0.0, APPROACH_HEIGHT_M))
+    error_mm = 1000 * np.linalg.norm(position - expected_m)
+    half_sine = np.linalg.norm(rotation - TARGET_ROTATION) / (2 * math.sqrt(2))
+    error_deg = math.degrees(2 * math.asin(min(1.0, half_sine)))
+    print(f"goal_m={expected_m} error_mm={error_mm:.6f} error_deg={error_deg:.6f}")
+    assert error_mm <= MAX_POSITION_ERROR_MM
+    assert error_deg <= MAX_ROTATION_ERROR_DEG
+    assert "/execute_trajectory" not in dict(get_action_names_and_types(planning_client))
+
+
+def test_s1_rejects_previous_scene(planning_client: Node, camera_targets: tuple[Target, Target],
+                                   obstacles: list[Obstacle]) -> None:
+    """이전 회차의 장애물이 남아 있으면 새 병 위치로 경로를 만들지 않는다."""
+    # Given: 이전 사진의 장면을 등록하고 새 사진에서는 병이 10 mm 움직였다고 가정한다.
+    register(planning_client, obstacles)
+    pick, place = camera_targets
+    x, y, z = pick.position_m
+    moved = replace(pick, position_m=(x + 0.010, y, z))
+    planner = S1Planner(planning_client)
+
+    # When: 장면을 갱신하지 않은 상태에서 새 목표를 요청한다.
+    with pytest.raises(RuntimeError) as error:
+        planner.plan_approach(moved, place, STANDBY_RAD, 2.0)
+
+    # Then: 경로 대신 어느 장애물이 다른지 알려 준다.
+    assert "planning scene mismatch: target_body" in str(error.value)
+
+
+def test_s1_unreachable_goal(planning_client: Node, camera_targets: tuple[Target, Target]) -> None:
+    """팔이 닿지 않는 목표에서 KDL이 세 번 실패하면 궤적을 반환하지 않는다."""
+    # Given: 병을 팔의 길이보다 먼 2 m 지점으로 옮긴 가상의 관측을 등록한다.
+    pick, place = camera_targets
+    far = replace(pick, position_m=(2.0, *pick.position_m[1:]))
+    register(planning_client, build_obstacles(far, place))
+    planner = S1Planner(planning_client)
+
+    # When: 잘못된 위치에 대한 계획을 요청한다.
+    with pytest.raises(RuntimeError) as error:
+        planner.plan_approach(far, place, STANDBY_RAD, 2.0)
+
+    # Then: 해를 찾지 못한 오류와 시도 횟수를 남기며 중단한다.
+    assert "IK failed: code=-31 attempts=3" in str(error.value)
+
+
+def test_s1_expired_deadline(planning_client: Node, camera_targets: tuple[Target, Target]) -> None:
+    """남은 시간이 없으면 서비스를 요청하기 전에 중단한다."""
+    # Given: 이번 회차의 계획 시간을 모두 썼다고 가정한다.
+    planner = S1Planner(planning_client)
+
+    # When: 남은 시간이 0초인 계획을 요청한다.
+    with pytest.raises(TimeoutError) as error:
+        planner.plan_approach(*camera_targets, STANDBY_RAD, 0.0)
+
+    # Then: 계획에 쓸 시간이 없다는 원인을 보고한다.
+    assert "deadline exceeded" in str(error.value)
+
+
+@pytest.mark.parametrize("case", ["failure", "gripper"])
+def test_s1_rejects_unsafe_response(case: str) -> None:
+    """계획 실패 응답이나 닫힌 그리퍼로 출발하는 응답에서 궤적을 꺼내지 않는다."""
+    # Given: 팔 각도는 맞지만 계획이 실패했거나 그리퍼가 닫혀 있는 응답을 만든다.
+    result = MotionPlanResponse()
+    result.error_code.val = MoveItErrorCodes.SUCCESS
+    result.trajectory_start.joint_state.name = [*ARM_JOINTS, "gripper_controller"]
+    result.trajectory_start.joint_state.position = [*STANDBY_RAD, -0.2]
+    if case == "failure":
+        result.error_code.val = MoveItErrorCodes.PLANNING_FAILED
+
+    # When: 궤적을 꺼내기 전에 시작 상태를 확인한다.
+    with pytest.raises(RuntimeError) as error:
+        _checked_path(result, STANDBY_RAD)
+
+    # Then: 각 실패에 맞는 원인을 보고한다.
+    expected = "planning failed" if case == "failure" else "gripper_controller"
+    assert expected in str(error.value)
+
+
+@pytest.mark.parametrize("field, value, reason", [
+    ("positions", 10.0, "position limit"),
+    ("velocities", 1.31, "motion limit"),
+    ("accelerations", 1.746, "motion limit"),
+    ("positions", float("nan"), "position limit"),
+])
+def test_s1_rejects_bad_waypoint(planning_client: Node, field: str, value: float, reason: str) -> None:
+    """관절값이 한도를 넘거나 숫자가 아닌 중간점 하나만 있어도 경로 전체를 거부한다."""
+    # Given: 실제 관절 한도와 대기 자세를 바탕으로 단순한 세 점을 만든다.
+    model = planning_client.create_client(GetGroupUrdf, "/get_urdf")
+    assert model.wait_for_service(timeout_sec=5)
+    group = model.call_async(GetGroupUrdf.Request(group_name="arm"))
+    rclpy.spin_until_future_complete(planning_client, group, timeout_sec=5)
+    assert group.done()
+    path = JointTrajectory(joint_names=list(ARM_JOINTS))
+    for second in range(3):
+        point = JointTrajectoryPoint(positions=list(STANDBY_RAD), velocities=[0.0] * 6,
+                                     accelerations=[0.0] * 6)
+        point.time_from_start.sec = second
+        path.points.append(point)
+    getattr(path.points[1], field)[0] = value
+
+    # When: 첫 번째 축의 중간점만 바꾼 궤적을 검사한다.
+    with pytest.raises(ValueError) as error:
+        _check_points(path, STANDBY_RAD, group.result().urdf_string)
+
+    # Then: 중간점의 오류가 경로 거부 원인으로 남는다.
+    assert f"{reason} at point 1" in str(error.value)
