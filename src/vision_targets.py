@@ -56,6 +56,8 @@ class Target:
             예를 들어 0.001은 1 mm다. 무효이면 무한대다.
         frame_id: 로봇 베이스 좌표계 이름.
         axis: 직립 병의 축 단위벡터. 원통의 축 주위 회전은 지정하지 않는다.
+        box_center_m: 영상에서 찾은 박스 가운데의 (x, y)(m). 배치부 추정에만 있다.
+        cap_centers_m: 박스에 놓인 뚜껑 3개의 (x, y)(m). 배치부 추정에만 있다.
     """
 
     time_s: float | None
@@ -63,6 +65,8 @@ class Target:
     error_m: float = float("inf")
     frame_id: str = "base"
     axis: tuple[int, int, int] = (0, 0, 1)
+    box_center_m: tuple[float, float] | None = None
+    cap_centers_m: tuple[tuple[float, float], ...] = ()
 
     @property
     def valid(self) -> bool:
@@ -338,8 +342,8 @@ def _refine_box_center(
 
 def _find_empty_cell_center(
     rgb: np.ndarray, view: View, caps: list[Cap],
-) -> Cap:
-    """네 칸짜리 박스에서 비어 있는 칸 하나를 찾아 가운데 위치를 구한다.
+) -> tuple[np.ndarray, float, np.ndarray]:
+    """네 칸짜리 박스에서 비어 있는 칸 하나와 박스의 가운데 위치를 구한다.
 
     Args:
         rgb: 박스를 위에서 찍은 영상. 예: `camera.capture("packing_view").rgb`.
@@ -348,8 +352,9 @@ def _find_empty_cell_center(
             예: `_detect_cap_centers(rgb, view, CELL_FLOOR_M)`의 반환값.
 
     Returns:
-        `(빈 칸 가운데의 [x, y] 위치 m, 추정 오차 m)`.
-        예: 1280×720 영상의 기본 배치에서는 약 `([0.105, 0.176], 0.0011)`이다.
+        `(빈 칸 가운데의 [x, y] 위치 m, 추정 오차 m, 박스 가운데의 [x, y] 위치 m)`.
+        예: 1280×720 영상의 기본 배치에서는 약
+        `([0.105, 0.176], 0.0011, [0.0697, 0.2106])`이다.
 
     Raises:
         ValueError: 벽의 선을 찾지 못했거나, 어느 칸이 비었는지 분명하지 않거나, 빈 칸의
@@ -390,7 +395,7 @@ def _find_empty_cell_center(
         raise ValueError("ambiguous occupancy")
     xy = cells[empty.pop()]
     _check_floor_visible(rgb, view, xy)
-    return xy, error_m
+    return xy, error_m, origin
 
 
 def _check_floor_visible(rgb: np.ndarray, view: View, cell_xy: np.ndarray) -> None:
@@ -417,7 +422,9 @@ def _check_floor_visible(rgb: np.ndarray, view: View, cell_xy: np.ndarray) -> No
         raise ValueError("floor obscured")
 
 
-def _locate_target_xy(rgb: np.ndarray, view: View, name: str) -> tuple[np.ndarray, float, int]:
+def _locate_target_xy(
+    rgb: np.ndarray, view: View, name: str,
+) -> tuple[np.ndarray, float, list[Cap], np.ndarray | None]:
     """병을 집을 위치 또는 내려놓을 빈 칸의 위치를 영상에서 찾는다.
 
     Args:
@@ -426,8 +433,9 @@ def _locate_target_xy(rgb: np.ndarray, view: View, name: str) -> tuple[np.ndarra
         name: 카메라의 이름. 예: `"pickup_view"`이면 집을 병, `"packing_view"`이면 빈 칸을 찾는다.
 
     Returns:
-        `(찾은 [x, y] 위치 m, 추정 오차 m, 찾은 뚜껑의 수)`.
-        예: 기본 배치의 투입부에서는 약 `([0.194, -0.064], 0.0013, 1)`이다.
+        `(찾은 [x, y] 위치 m, 추정 오차 m, 찾은 뚜껑 목록, 박스 가운데의 [x, y] 위치 m)`.
+        투입부에는 박스가 없으므로 마지막 값이 `None`이다.
+        예: 기본 배치의 투입부에서는 앞의 두 값이 약 `[0.194, -0.064]`, `0.0013`이다.
 
     Raises:
         ValueError: 뚜껑의 수가 예상과 다르거나, 빈 칸을 정할 수 없거나, 오차가 2 mm보다 큰 경우.
@@ -437,12 +445,16 @@ def _locate_target_xy(rgb: np.ndarray, view: View, name: str) -> tuple[np.ndarra
     expected = EXPECTED_CAPS[name]
     if len(caps) != expected:
         raise ValueError(f"cap_count_mismatch expected={expected} detected={len(caps)}")
-    xy, error_m = caps[0] if is_pick else _find_empty_cell_center(rgb, view, caps)
+    box_xy: np.ndarray | None = None
+    if is_pick:
+        xy, error_m = caps[0]
+    else:
+        xy, error_m, box_xy = _find_empty_cell_center(rgb, view, caps)
     if not 0 <= error_m <= MAX_ERROR_M:
         raise ValueError(
             f"invalid_error error_mm={error_m * 1000:.4f} limit_mm={MAX_ERROR_M * 1000:.4f}"
         )
-    return xy, error_m, len(caps)
+    return xy, error_m, caps, box_xy
 
 
 def _estimate_neck_target(
@@ -507,7 +519,7 @@ def _estimate_neck_target(
         view = calibration.view_for_frame(
             frame, episode_id=episode_id, now_s=now_s, max_age_s=max_age_s
         )
-        xy, error_m, detected = _locate_target_xy(frame.rgb, view, name)
+        xy, error_m, caps, box_xy = _locate_target_xy(frame.rgb, view, name)
     except InvalidFrameError:
         return invalid
     except ValueError as exc:
@@ -520,12 +532,15 @@ def _estimate_neck_target(
     # 병이 똑바로 서 있으므로 찾은 위치에 병목의 높이만 더한다.
     floor_m = PICK_FLOOR_M if name == "pickup_view" else CELL_FLOOR_M
     target = Target(
-        frame.time_s, (float(xy[0]), float(xy[1]), floor_m + NECK_HEIGHT_M), float(error_m)
+        frame.time_s, (float(xy[0]), float(xy[1]), floor_m + NECK_HEIGHT_M), float(error_m),
+        # 박스와 이미 놓인 병은 배치부에서만 장애물로 쓴다.
+        box_center_m=None if box_xy is None else (float(box_xy[0]), float(box_xy[1])),
+        cap_centers_m=() if box_xy is None else tuple((float(x), float(y)) for (x, y), _ in caps),
     )
     logger.debug(
         "event=target_estimated episode=%s camera=%s frame_time_s=%s "
         "detected=%d position_m=%s error_mm=%.4f",
-        episode_id, name, frame.time_s, detected, target.position_m, error_m * 1000,
+        episode_id, name, frame.time_s, len(caps), target.position_m, error_m * 1000,
     )
     return target
 

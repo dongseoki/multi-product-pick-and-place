@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -17,14 +18,20 @@ if shutil.which("ros2") is None:
     pytest.skip("ROS 2 환경 필요", allow_module_level=True)
 
 import rclpy
-from moveit_msgs.msg import RobotState
+from moveit_msgs.msg import PlanningSceneComponents, RobotState
 from moveit_msgs.srv import (
-    GetGroupUrdf, GetPositionFK, GetPositionIK, GetStateValidity, QueryPlannerInterfaces,
+    ApplyPlanningScene, GetGroupUrdf, GetPlanningScene, GetPositionFK, GetPositionIK,
+    GetStateValidity, QueryPlannerInterfaces,
 )
 from rclpy.action import get_action_names_and_types
 from rclpy.node import Node
 from rclpy.parameter import parameter_value_to_python
 from rclpy.parameter_client import AsyncParameterClient
+
+from src.multi_ppp_application.multi_ppp_application.planning_obstacles import (
+    Obstacle, build_obstacles,
+)
+from src.multi_ppp_application.multi_ppp_application.planning_scene import planning_scene_diff
 
 # 6-5-1에서 확인한 팔의 관절 순서와 대기 자세다.
 ARM_JOINTS: tuple[str, ...] = (
@@ -181,11 +188,13 @@ def test_standby_self_collision(planning_client: Node, angle_rad: float, valid: 
                    for c in state.contacts)
 
 
-def solve_approach(node: Node) -> RobotState:
+def solve_approach(node: Node, lower_m: float = 0.0, avoid_collisions: bool = True) -> RobotState:
     """대기 자세에서 시작해 P1-C1 접근 목표에 맞는 관절각을 구한다(역기구학).
 
     Args:
         node: 계획 서버에 질의할 ROS 노드. 예: `planning_client` 픽스처가 만든 노드.
+        lower_m: 접근 목표에서 아래로 내릴 거리(m). 예: `0.045`는 S2의 파지 높이다.
+        avoid_collisions: 충돌하는 해를 버릴지 여부. 예: 일부러 부딪힐 때는 `False`다.
 
     Returns:
         그리퍼 각도까지 담긴 로봇 상태. 예: 첫 번째 팔 관절은 약 `1.366` rad다.
@@ -198,13 +207,14 @@ def solve_approach(node: Node) -> RobotState:
     request = GetPositionIK.Request()
     query = request.ik_request
     query.group_name = "arm"
-    query.avoid_collisions = True
+    query.avoid_collisions = avoid_collisions
     query.timeout.sec = IK_TIMEOUT_S
     query.robot_state.joint_state.name = [*ARM_JOINTS, "gripper_controller"]
     query.robot_state.joint_state.position = [*STANDBY_RAD, OPEN_RAD]
     query.pose_stamped.header.frame_id = "base"
     pose = query.pose_stamped.pose
     pose.position.x, pose.position.y, pose.position.z = map(float, TARGET_M)
+    pose.position.z -= lower_m
     pose.orientation.z, pose.orientation.w = -math.sqrt(0.5), math.sqrt(0.5)
 
     for _ in range(IK_ATTEMPTS):
@@ -293,3 +303,120 @@ def test_approach_inverse_kinematics(planning_client: Node) -> None:
     assert angles_rad["gripper_controller"] == pytest.approx(OPEN_RAD)
     assert_reaches_target(*moveit_tcp_pose(planning_client, state))
     assert_reaches_target(np.array(mujoco_pose["position_m"]), np.array(mujoco_pose["rotation"]))
+
+
+@pytest.fixture(scope="module")
+def obstacles() -> list[Obstacle]:
+    """P1-C1 장면을 촬영하고 영상에서 추정한 위치만으로 장애물을 만든다.
+
+    Returns:
+        안전 여유를 더한 장애물 20개. 예: 마지막 항목은 집을 병의 병목이다.
+    """
+    packages = sorted(MUJOCO_PYTHON.parents[1].glob("lib/python*/site-packages"))
+    if not packages:
+        pytest.skip("촬영에 uv sync로 만든 .venv 필요")
+    # 작업 노드의 open_camera()처럼 ROS 환경에 MuJoCo 패키지 경로를 덧붙인다.
+    sys.path.append(str(packages[0]))
+    os.environ.setdefault("MUJOCO_GL", "egl")
+    from test_planning_obstacles import estimate, make_scene, take_photos
+
+    from src.calibration import Calibration
+
+    model, data = make_scene(0)
+    return build_obstacles(*estimate(take_photos(model, data), Calibration(model)))
+
+
+def register(node: Node, items: list[Obstacle]) -> GetPlanningScene.Response:
+    """계획 서버의 장애물을 모두 바꾸고, 서버에 실제로 등록된 결과를 다시 읽는다.
+
+    Args:
+        node: 계획 서버에 질의할 ROS 노드. 예: `planning_client` 픽스처가 만든 노드.
+        items: 새로 등록할 장애물. 예: 빈 목록을 넣으면 모두 지운다.
+
+    Returns:
+        서버가 알려 준 계획 환경. 예: 20개를 넣으면 등록된 물체도 20개다.
+
+    Raises:
+        AssertionError: 서비스가 없거나 서버가 등록을 거부한 경우.
+    """
+    read = node.create_client(GetPlanningScene, "/get_planning_scene")
+    apply = node.create_client(ApplyPlanningScene, "/apply_planning_scene")
+    assert read.wait_for_service(timeout_sec=5) and apply.wait_for_service(timeout_sec=5)
+    parts = PlanningSceneComponents
+    request = GetPlanningScene.Request()
+    request.components.components = (
+        parts.ALLOWED_COLLISION_MATRIX | parts.WORLD_OBJECT_NAMES | parts.WORLD_OBJECT_GEOMETRY)
+    current = read.call_async(request)
+    rclpy.spin_until_future_complete(node, current, timeout_sec=5)
+    diff = planning_scene_diff(items, current.result().scene)
+    applied = apply.call_async(ApplyPlanningScene.Request(scene=diff))
+    rclpy.spin_until_future_complete(node, applied, timeout_sec=5)
+    assert applied.result().success
+    after = read.call_async(request)
+    rclpy.spin_until_future_complete(node, after, timeout_sec=5)
+    return after.result()
+
+
+def check_state(node: Node, state: RobotState) -> GetStateValidity.Response:
+    """로봇에 명령을 보내지 않고 한 자세의 충돌 여부만 묻는다.
+
+    Args:
+        node: 계획 서버에 질의할 ROS 노드. 예: `planning_client` 픽스처가 만든 노드.
+        state: 관절각이 담긴 로봇 상태. 예: `solve_approach()`의 반환값.
+
+    Returns:
+        충돌 여부와 닿은 물체 쌍. 예: 충돌이 없으면 `valid`가 `True`다.
+
+    Raises:
+        AssertionError: 서비스가 없거나 제한시간 안에 응답하지 않은 경우.
+    """
+    client = node.create_client(GetStateValidity, "/check_state_validity")
+    assert client.wait_for_service(timeout_sec=5)
+    future = client.call_async(GetStateValidity.Request(robot_state=state))
+    rclpy.spin_until_future_complete(node, future, timeout_sec=5)
+    assert future.done()
+    return future.result()
+
+
+def test_registered_obstacles_keep_start_and_goal_free(
+    planning_client: Node, obstacles: list[Obstacle],
+) -> None:
+    """추정한 장애물이 그대로 등록되고, 대기 자세와 P1-C1 접근 자세는 충돌이 없다."""
+    # Given: 대기 자세와, 회차가 바뀐 상황을 만들기 위한 이전 장애물을 준비한다.
+    standby = RobotState()
+    standby.joint_state.name = [*ARM_JOINTS, "gripper_controller"]
+    standby.joint_state.position = [*STANDBY_RAD, OPEN_RAD]
+    old = Obstacle("old_episode", obstacles[0].shape, (0.1, 0.1, 0.1), (0.3, 0.3, 0.3))
+    register(planning_client, [old])
+
+    # When: 이번 회차의 장애물로 바꾸고 두 자세의 충돌을 확인한다.
+    scene = register(planning_client, obstacles).scene
+    states = [standby, solve_approach(planning_client)]
+    results = [check_state(planning_client, state) for state in states]
+
+    # Then: 이전 장애물은 사라지고 이름, 위치, 크기가 일치하며 두 자세가 모두 유효하다.
+    registered = {item.id: item for item in scene.world.collision_objects}
+    assert set(registered) == {item.name for item in obstacles}
+    for item in obstacles:
+        center = registered[item.name].pose.position
+        assert (center.x, center.y, center.z) == pytest.approx(item.center_m)
+        assert list(registered[item.name].primitives[0].dimensions) == pytest.approx(item.size_m)
+    assert all(result.valid for result in results), [result.contacts for result in results]
+
+
+def test_pose_inside_bottle_is_rejected(planning_client: Node, obstacles: list[Obstacle]) -> None:
+    """병 몸통과 겹치는 자세는 충돌로 잡히고, 그 병만 지우면 통과한다."""
+    # Given: 손끝을 병목보다 40 mm 아래로 내려 몸통과 겹치는 자세를 일부러 만든다.
+    state = solve_approach(planning_client, lower_m=0.085, avoid_collisions=False)
+
+    # When: 같은 자세를 병이 있을 때와 집을 병만 지웠을 때 각각 확인한다.
+    register(planning_client, obstacles)
+    blocked = check_state(planning_client, state)
+    register(planning_client, [item for item in obstacles if not item.name.startswith("target_")])
+    cleared = check_state(planning_client, state)
+
+    # Then: 충돌 원인은 집을 병이며 다른 물체 때문에 걸린 것이 아니다.
+    touched = {name for c in blocked.contacts for name in (c.contact_body_1, c.contact_body_2)}
+    assert not blocked.valid
+    assert "target_body" in touched
+    assert cleared.valid, cleared.contacts
