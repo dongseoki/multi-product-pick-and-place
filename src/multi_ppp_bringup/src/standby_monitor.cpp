@@ -112,6 +112,8 @@ public:
     // 리셋 횟수(세대)를 1 올려 이전 회차와 구분하고, 이전 회차의 카메라 스냅샷·시작 시각을 무효화한다.
     ++generation_;
     frame_.generation = 0;
+    contact_steps_ = 0;
+    robot_contact_steps_ = 0;
     start_s_ = 0;
 
     // 리셋 직후의 관절·병(qpos) 및 상자(mocap) 상태를 복사한다.
@@ -146,12 +148,20 @@ public:
    */
   void pre_step(mjData * data) override
   {
+    // 촬영 사이의 짧은 접촉도 놓치지 않게 직전 물리 스텝의 결과를 매번 센다.
+    if (data->ncon > 0) {
+      ++contact_steps_;
+      if (has_robot_contact(data)) {++robot_contact_steps_;}
+    }
+
     // 1. 카메라 서비스 응답을 기다리느라 물리 스레드가 멈추지 않도록 try_to_lock을 사용한다.
     //    잠금을 얻었을 때만 같은 스텝의 세대·시각·관절·상자 상태를 한 번에 갱신한다.
     std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
     if (lock.owns_lock()) {
       frame_.generation = generation_;
       frame_.time_s = data->time;
+      frame_.contact_steps = contact_steps_;
+      frame_.robot_contact_steps = robot_contact_steps_;
       std::copy_n(data->qpos, model_->nq, frame_.qpos.begin());
       std::copy_n(data->qvel, model_->nv, frame_.qvel.begin());
       std::copy_n(data->mocap_pos, 3, frame_.box_position.begin());
@@ -185,6 +195,24 @@ public:
   }
 
 private:
+  /**
+   * 물리 계산에서 발견한 접촉 중 로봇이 닿은 것이 있는지 검사한다.
+   *
+   * @param data 직전 물리 스텝의 상태. 예: 병과 받침 사이 접촉이 담긴 상태.
+   * @return 로봇이 닿았으면 true다. 예: 병이 받침에만 닿으면 false다.
+   */
+  bool has_robot_contact(const mjData * data) const
+  {
+    // v0의 로봇 충돌 형상은 contype 1, 병은 2, 설비는 4다.
+    constexpr int robot_type = 1;
+    for (int i = 0; i < data->ncon; ++i) {
+      for (int geom : data->contact[i].geom) {
+        if (geom >= 0 && model_->geom_contype[geom] == robot_type) {return true;}
+      }
+    }
+    return false;
+  }
+
   /**
    * 두 숫자 목록이 같은지 비교한다. 각 값의 차이가 1e-9 이하이면 같다고 본다.
    *
@@ -250,6 +278,9 @@ private:
   // Idle(리셋 전) -> Pending(리셋 직후 검사 대기) -> Valid(정상) 또는 Stale(낡은 명령 감지·차단)
   enum FirstStep {Idle, Pending, Valid, Stale};
   std::atomic<FirstStep> first_step_{Idle};
+  // 물리 스레드에서만 누적한다. 서비스는 잠금으로 보호된 frame_의 복사본을 읽는다.
+  uint64_t contact_steps_{};
+  uint64_t robot_contact_steps_{};
 
   // 물리 스레드(on_reset, pre_step)와 ROS 서비스 스레드 간 공유 상태 (atomic 변수 외에는 mutex_로 보호)
   std::mutex mutex_;

@@ -6,3 +6,6 @@ float64[] qpos
 float64[] qvel
 float64[3] box_position
 float64[4] box_rotation
+# Simulation scoring only. Count physics steps with contacts since reset.
+uint64 contact_steps
+uint64 robot_contact_steps

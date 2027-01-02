@@ -6,6 +6,7 @@ import os
 import shutil
 from time import monotonic
 from unittest.mock import Mock
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -27,6 +28,7 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from multi_ppp_application import arm_execution
 from multi_ppp_application.arm_execution import ARM_CONTROLLER, ArmExecution
+from multi_ppp_application.layout_generator import layout_bounds
 from multi_ppp_application.simulation_environment import SimulationEnvironment
 from test_episode_runner import process, wait_for
 from test_moveit_config import ARM_JOINTS, OPEN_RAD, STANDBY_RAD
@@ -39,12 +41,14 @@ GRIPPER: str = "gripper_controller"
 
 
 @pytest.fixture
-def simulation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Node]:
+def simulation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+               request: pytest.FixtureRequest) -> Iterator[Node]:
     """자동 작업 없이 MuJoCo와 실행을 허용한 MoveIt을 같은 ROS 도메인에서 시작한다.
 
     Args:
         tmp_path: 시험별 로그 폴더. 예: pytest의 임시 경로.
         monkeypatch: 환경 변수를 시험 뒤 복원하는 도구. 예: pytest의 monkeypatch.
+        request: 시험이 지정한 배치. 예: 간접 매개변수 "P1-C1"이면 두 영역의 최솟값을 쓴다.
 
     Yields:
         이 시험에만 연결된 노드. 예: 이름이 check_arm_execution인 노드.
@@ -52,13 +56,26 @@ def simulation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Node
     Raises:
         OSError: 실행 파일이나 로그를 열지 못한 경우.
         AssertionError: MuJoCo의 제어기가 활성화되지 않은 경우.
+        ET.ParseError: 장면 XML을 읽을 수 없는 경우.
+        ValueError: 배치 범위를 계산할 수 없는 경우.
     """
+    # 다른 시험과 통신하거나 자동 회차가 시작되지 않게 격리한다.
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ROS_DOMAIN_ID", str(100 + os.getpid() % 10))
     monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
     monkeypatch.setenv("ROS_LOG_DIR", str(tmp_path / "ros"))
     bringup = ["ros2", "launch", "multi_ppp_bringup", "multi_ppp_launch.py",
                "simulation_only:=true", "headless:=true", "episode_count:=1"]
+    # P1-C1 배치표는 장면을 만들 때만 사용한다. 계획에는 이번 회차의 영상을 쓴다.
+    if hasattr(request, "param"):
+        assert request.param == "P1-C1"
+        scene = Path(__file__).resolve().parents[1] / "scenes/v0.xml"
+        lower, _ = layout_bounds(ET.parse(scene).getroot())
+        replay = tmp_path / "p1-c1.csv"
+        replay.write_text("episode_id,pickup_x,pickup_y,box_x,box_y\n1," +
+                          ",".join(map(str, lower)) + "\n")
+        bringup.append(f"layouts_file:={replay}")
+    # 제어기 활성화를 확인한 다음에만 MoveIt 실행 서버를 시작한다.
     moveit = ["ros2", "launch", "multi_ppp_moveit_config", "move_group.launch.py",
               "allow_trajectory_execution:=true"]
     log = tmp_path / "simulation.log"
@@ -254,7 +271,6 @@ def test_moveit_holds_arm(simulation: Node, tmp_path: Path) -> None:
     samples: list[JointState] = []
     execution = ready_execution(node, samples)
     statuses: list[GoalStatusArray] = []
-    node.create_subscription(JointState, "/joint_states", samples.append, qos_profile_sensor_data)
     node.create_subscription(GoalStatusArray, f"/{ARM_CONTROLLER}/follow_joint_trajectory/_action/status",
                              statuses.append, qos_profile_action_status_default)
     path = hold_path(samples[-1])
