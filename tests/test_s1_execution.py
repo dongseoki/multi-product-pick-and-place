@@ -24,6 +24,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from trajectory_msgs.msg import JointTrajectory
 
+from multi_ppp_application.arm_execution import ArmExecution
 from multi_ppp_application.standby_observer import open_camera
 from test_arm_execution import (
     ANGLE_TOLERANCE_RAD, GRIPPER, STOP_SPEED_RAD_S, prepare_standby, ready_execution,
@@ -103,13 +104,15 @@ def ordered(sample: JointState) -> tuple[np.ndarray, np.ndarray]:
     return angles, speeds
 
 
-def collect_stop(node: Node, samples: list[JointState], after_s: float) -> int:
+def collect_stop(node: Node, samples: list[JointState], after_s: float,
+                 deadline_s: float | None = None) -> int:
     """실행 결과 이후 모든 관절이 연속으로 느려진 구간을 추가로 수집한다.
 
     Args:
         node: 시험 노드. 예: simulation이 만든 노드.
         samples: 시각순 관절 상태를 받는 목록. 예: 실행 중 수집한 /joint_states 목록.
         after_s: 실행 결과 직후 읽은 물리 시각(초). 예: 설명용 값 1.5.
+        deadline_s: 실제 시계의 마감 시각(초). 예: 취소 시 실행기의 cancel_deadline_s.
 
     Returns:
         연속 정지 구간의 첫 표본 번호. 예: 150이면 앞의 150개는 제외한다.
@@ -122,7 +125,8 @@ def collect_stop(node: Node, samples: list[JointState], after_s: float) -> int:
     """
     first: int | None = None
     previous_s = after_s
-    deadline_s = monotonic() + 3.0  # 시뮬레이션이 멈춰도 시험을 끝내는 실제 시간 한도
+    if deadline_s is None:
+        deadline_s = monotonic() + 3.0  # 정상 이동 시험의 실제 시간 한도
     while monotonic() < deadline_s:
         count = len(samples)
         rclpy.spin_once(node, timeout_sec=0.02)
@@ -255,13 +259,31 @@ def report(trace: np.ndarray, path: JointTrajectory, goal_m: np.ndarray,
     }
 
 
-@pytest.mark.parametrize("simulation", ["P1-C1"], indirect=True)
-def test_p1_c1_approach(simulation: Node, tmp_path: Path) -> None:
-    """이번 회차의 RGB로 P1-C1에 한 번 접근하고 실제 도달, 열림, 무접촉과 정지를 확인한다."""
-    # Given: 초기화한 장면에서 두 카메라의 같은 시각 영상을 얻는다.
-    node = simulation
+def prepare_approach(node: Node, tmp_path: Path, samples: list[JointState]) -> tuple[
+        ArmExecution, VirtualCamera, JointTrajectory, np.ndarray, float]:
+    """정상 이동과 도중 취소 시험에 같은 영상 기반 접근 절차를 적용한다.
+
+    Args:
+        node: 시험 노드. 예: simulation 픽스처에서 받은 노드.
+        tmp_path: 실행용 장면이 있는 시험 폴더. 예: pytest의 tmp_path.
+        samples: 관절 각도와 속도 표본을 받을 목록. 예: 빈 리스트.
+
+    Returns:
+        실행기, 손끝 계산용 모델을 가진 카메라, 궤적, 목표 XYZ(m), 계획 소요 시간(초).
+        예: P1-C1에서는 약 [0.184, -0.074, 0.163] m 위로 접근한다.
+
+    Raises:
+        AssertionError: 관측이나 시작 상태가 유효하지 않은 경우.
+        StopIteration: 실행용 장면이 없는 경우.
+        OSError: 모델이나 배치표를 읽을 수 없는 경우.
+        ValueError: 장면이나 목표가 잘못된 경우.
+        RuntimeError: 초기화나 경로 검사가 실패한 경우.
+        TimeoutError: 계획 제한시간을 넘긴 경우.
+        KeyError: 필요한 관절이나 모델 정보가 없는 경우.
+        IndexError: 표본에 관절 정보가 부족한 경우.
+    """
+    # 초기화한 장면에서 두 카메라의 같은 시각 영상을 얻는다.
     prepare_standby(node, tmp_path)
-    samples: list[JointState] = []
     execution = ready_execution(node, samples)
     camera = open_camera(next(tmp_path.rglob("batch/v0.xml")))
     try:
@@ -272,7 +294,8 @@ def test_p1_c1_approach(simulation: Node, tmp_path: Path) -> None:
     assert estimate.joints_ready and estimate.pick.valid and estimate.place.valid
     assert 0 <= snapshot(node).time_s - estimate.captured_s <= FRAME_AGE_S
     goal_m = np.add(estimate.pick.position_m, (0, 0, APPROACH_HEIGHT_M))
-    # Given: 같은 영상으로 만든 장면과 최신 대기 관절각을 사용해 경로를 검사한다.
+
+    # 같은 영상으로 만든 장면과 최신 대기 관절각을 사용해 경로를 검사한다.
     register(node, build_obstacles(estimate.pick, estimate.place))
     start, _ = ordered(samples[-1])
     begin_s = monotonic()
@@ -283,6 +306,17 @@ def test_p1_c1_approach(simulation: Node, tmp_path: Path) -> None:
     actual, speeds = ordered(samples[-1])
     assert actual == pytest.approx([*path.points[0].positions, OPEN_RAD], abs=ANGLE_TOLERANCE_RAD)
     assert max(abs(speeds)) <= STOP_SPEED_RAD_S
+
+    return execution, camera, path, goal_m, plan_wall_s
+
+
+@pytest.mark.parametrize("simulation", ["P1-C1"], indirect=True)
+def test_p1_c1_approach(simulation: Node, tmp_path: Path) -> None:
+    """이번 회차의 RGB로 P1-C1에 한 번 접근하고 실제 도달, 열림, 무접촉과 정지를 확인한다."""
+    # Given: 초기화한 장면에서 두 카메라의 같은 시각 영상을 얻는다.
+    node = simulation
+    samples: list[JointState] = []
+    execution, camera, path, goal_m, plan_wall_s = prepare_approach(node, tmp_path, samples)
 
     # When: 팔에 한 번만 보내고 성공 응답 뒤의 관절 상태도 계속 기록한다.
     samples[:] = samples[-1:]

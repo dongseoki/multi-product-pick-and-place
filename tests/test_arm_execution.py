@@ -13,7 +13,9 @@ import pytest
 if shutil.which("ros2") is None:
     pytest.skip("ROS 2 환경 필요", allow_module_level=True)
 
-from action_msgs.msg import GoalStatus, GoalStatusArray
+from action_msgs.msg import GoalInfo, GoalStatus, GoalStatusArray
+from action_msgs.srv import CancelGoal
+from moveit_msgs.action import ExecuteTrajectory
 from control_msgs.action import FollowJointTrajectory
 from controller_manager_msgs.srv import ListControllers, SwitchController
 from moveit_msgs.msg import MoveItErrorCodes, PlanningSceneComponents
@@ -347,3 +349,93 @@ def test_timeout_cancels_once(monkeypatch: pytest.MonkeyPatch, late: bool) -> No
     with pytest.raises(RuntimeError, match="already requested"):
         execution.send(path)
     client.send_goal_async.assert_called_once()
+
+
+@pytest.mark.parametrize("case", [
+    "late_acceptance", "late_success", "rejected", "missing", "wrong_id", "wrong_controller",
+    "direct_interruption", "already_completed", "zero_id",
+])
+def test_cancel_protocol(monkeypatch: pytest.MonkeyPatch, case: str) -> None:
+    """요청 번호, 수락·종료 순서와 취소 응답이 달라도 정상 실행과 중단을 구분한다."""
+    # Given: MoveIt과 팔 제어기의 서로 다른 목표 번호와 응답 순서를 시험에서 정한다.
+    node, client = Mock(), Mock()
+    moveit, controller = GoalInfo(), GoalInfo()
+    moveit.goal_id.uuid[0] = 1
+    controller.goal_id.uuid[0] = 2
+    goal_id = bytes(controller.goal_id.uuid)
+    handle = Mock(accepted=True, goal_id=moveit.goal_id)
+    accepted, ack, direct, terminal = Future(), Future(), Future(), Future()
+    client.send_goal_async.return_value = accepted
+    handle.cancel_goal_async.return_value = ack
+    handle.get_result_async.return_value = terminal
+    node.create_client.return_value.call_async.return_value = direct
+    monkeypatch.setattr(arm_execution, "ActionClient", Mock(return_value=client))
+    execution = ArmExecution(node)
+    path = JointTrajectory(joint_names=list(ARM_JOINTS), points=[JointTrajectoryPoint()])
+    result = execution.send(path)
+    if case != "late_acceptance":
+        accepted.set_result(handle)
+
+    # When: 중복 취소를 시도하고 취소 접수보다 종료 응답을 먼저 전달한다.
+    if case == "zero_id":
+        with pytest.raises(ValueError):
+            execution.cancel(bytes(16))
+        execution.controller_cancel.call_async.assert_not_called()
+    targeted = case in ("wrong_controller", "direct_interruption", "already_completed")
+    stopped = execution.cancel(goal_id if targeted else None)
+    assert execution.cancel() is stopped
+    if case == "late_acceptance":
+        accepted.set_result(handle)
+    reply = ExecuteTrajectory.Impl.GetResultService.Response()
+    success = case in ("late_success", "already_completed")
+    reply.status = GoalStatus.STATUS_ABORTED if targeted else GoalStatus.STATUS_CANCELED
+    if success:
+        reply.status = GoalStatus.STATUS_SUCCEEDED
+    reply.result.error_code.val = MoveItErrorCodes.SUCCESS if success else MoveItErrorCodes.PREEMPTED
+    terminal.set_result(reply)
+    assert not stopped.done()
+    deliver_cancel(case, execution, ack, direct, moveit, controller)
+
+    # Then: 성공 회신이 늦게 와도 중단한 실행은 성공하지 않고 취소 요청도 한 번만 보낸다.
+    handle.cancel_goal_async.assert_called_once_with()
+    with pytest.raises(RuntimeError, match="interrupted"):
+        result.result()
+    assert stopped.done()
+    if case in ("late_acceptance", "direct_interruption", "zero_id"):
+        assert stopped.result() == (reply.status, MoveItErrorCodes.PREEMPTED)
+    else:
+        with pytest.raises(TimeoutError if case == "missing" else RuntimeError):
+            stopped.result()
+
+
+def deliver_cancel(case: str, execution: ArmExecution, ack: Future, direct: Future,
+                   moveit: GoalInfo, controller: GoalInfo) -> None:
+    """모의 취소 요청에 응답하거나 시간 초과를 일으킨다.
+
+    Args:
+        case: 재현할 상황. 예: "missing"은 응답 유실이다.
+        execution: 시험 중인 실행기. 예: ArmExecution으로 만든 객체.
+        ack: MoveIt 취소 응답을 넣을 자리. 예: 아직 비어 있는 Future().
+        direct: 제어기 취소 응답을 넣을 자리. 예: 아직 비어 있는 Future().
+        moveit: MoveIt 목표 정보. 예: 번호 첫 바이트가 1인 GoalInfo.
+        controller: 제어기 목표 정보. 예: 번호 첫 바이트가 2인 GoalInfo.
+
+    Raises:
+        AssertionError: 단일 목표의 취소 요청 형식이나 시간 한도가 잘못된 경우.
+    """
+    if case == "missing":
+        limit_s, expire = execution.node.create_timer.call_args.args
+        assert limit_s == 2.0
+        expire()
+        ack.set_result(CancelGoal.Response(goals_canceling=[moveit]))
+    elif case == "rejected":
+        ack.set_result(CancelGoal.Response(return_code=CancelGoal.Response.ERROR_REJECTED))
+    elif execution.controller_goal_id is not None:
+        sent: CancelGoal.Request = execution.controller_cancel.call_async.call_args.args[0]
+        assert sent.goal_info.goal_id == controller.goal_id
+        assert sent.goal_info.stamp.sec == sent.goal_info.stamp.nanosec == 0
+        ack.set_result(CancelGoal.Response(return_code=CancelGoal.Response.ERROR_GOAL_TERMINATED))
+        direct.set_result(CancelGoal.Response(
+            goals_canceling=[moveit if case == "wrong_controller" else controller]))
+    else:
+        ack.set_result(CancelGoal.Response(goals_canceling=[controller if case == "wrong_id" else moveit]))
