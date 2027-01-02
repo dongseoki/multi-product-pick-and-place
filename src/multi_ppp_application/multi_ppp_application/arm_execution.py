@@ -15,7 +15,7 @@ from rclpy.task import Future
 from rclpy.timer import Timer
 from trajectory_msgs.msg import JointTrajectory
 
-from .s1_planning import ARM_JOINTS
+from .arm_kinematics import ARM_JOINTS
 
 ARM_CONTROLLER: str = 'arm_trajectory_controller'
 # 단독 연결 시험에서 시뮬레이터가 멈춰도 응답을 기다릴 실제 시간의 상한이다.

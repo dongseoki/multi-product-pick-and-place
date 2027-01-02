@@ -2,6 +2,8 @@ uint32 episode_id
 ---
 string final_state
 string message
+bool stop_confirmed
+float64 stop_deadline_remaining_s
 ---
 string previous_state
 string current_state

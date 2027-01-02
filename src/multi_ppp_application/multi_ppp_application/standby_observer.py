@@ -1,6 +1,7 @@
 """새로 찍은 사진으로 추정한 목표만 작업 관리자에 전달하고, 시뮬레이터의 정답 위치는 숨긴다."""
 
 from concurrent.futures import Future, ThreadPoolExecutor
+import math
 import os
 from pathlib import Path
 import sys
@@ -13,6 +14,7 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.client import Client
 from rclpy.node import Node
 
+from .planning_obstacles import PLACED_BOTTLE_COUNT, is_box_in_belt
 from .simulation_environment import CONTROL_PERIOD_NS, SimulationEnvironment
 
 if TYPE_CHECKING:
@@ -160,11 +162,21 @@ class StandbyObserver:
         reply.captured_s = result.captured_s
         reply.joints_ready = result.joints_ready and at_standby(
             np.asarray(sample.qpos[:7]), np.asarray(sample.qvel[:7]), command)
-        if result.pick.valid and result.place.valid:
+        box_xy = result.place.box_center_m
+        caps = result.place.cap_centers_m
+        # 박스 중심과 놓인 병뚜껑 3개가 모두 유한하고 벨트 범위 안일 때만 유효 관측으로 채운다.
+        obstacles_ok = (
+            box_xy is not None and is_box_in_belt(box_xy)
+            and len(caps) == PLACED_BOTTLE_COUNT
+            and all(len(xy) == 2 and all(map(math.isfinite, xy)) for xy in caps)
+        )
+        if result.pick.valid and result.place.valid and obstacles_ok:
             reply.pick_m = list(result.pick.position_m)
             reply.place_m = list(result.place.position_m)
             reply.pick_error_m = result.pick.error_m
             reply.place_error_m = result.place.error_m
+            reply.box_center_m = [float(box_xy[0]), float(box_xy[1])]
+            reply.placed_caps_xy_m = [float(coord) for xy in caps for coord in xy]
             reply.targets_valid = True
 
     def close(self) -> None:

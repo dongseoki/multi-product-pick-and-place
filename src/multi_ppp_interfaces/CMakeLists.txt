@@ -6,6 +6,7 @@ find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/ExecuteTask.action"
+  "msg/ProhibitedContact.msg"
   "srv/CheckStandby.srv"
   "srv/CaptureScene.srv"
   "srv/ObserveStandby.srv"

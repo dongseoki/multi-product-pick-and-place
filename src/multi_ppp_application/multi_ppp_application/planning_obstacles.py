@@ -6,6 +6,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -43,6 +44,42 @@ class Shape(Enum):
 
     BOX = "box"
     CYLINDER = "cylinder"
+
+
+@dataclass(frozen=True)
+class ObstacleTarget:
+    """`src.vision_targets` 없이 장애물 생성과 계획에 넘기는 경량 목표 추정값.
+
+    Attributes:
+        valid: 이 추정을 제어와 충돌 장면 생성에 써도 되는지 여부.
+        position_m: `base` 기준 병목 중심 `(x, y, z)`(m). 무효이면 `None`.
+        box_center_m: 배치부 영상에서 찾은 박스 중심 `(x, y)`(m). 투입부는 `None`.
+        cap_centers_m: 배치부 영상에서 찾은 놓인 병뚜껑 3개의 `(x, y)`(m).
+        frame_id: 기준 좌표계 이름. 기본값은 `'base'`다.
+    """
+
+    valid: bool
+    position_m: tuple[float, float, float] | None = None
+    box_center_m: tuple[float, float] | None = None
+    cap_centers_m: tuple[tuple[float, float], ...] = ()
+    frame_id: str = "base"
+
+
+def is_box_in_belt(box_center_m: tuple[float, float]) -> bool:
+    """추정한 박스 가운데 좌표가 컨베이어 벨트 허용 범위 안에 있는지 확인한다.
+
+    Args:
+        box_center_m: `base` 기준 박스 가운데 `(x, y)`(m). 예: `(0.0698, 0.2105)`.
+
+    Returns:
+        좌표가 유한하고 벨트 안쪽 허용 범위(여유 2 mm 포함)에 있으면 `True`, 아니면 `False`.
+        예: 벨트 중심 `(0.0698, 0.2105)`이면 `True`, `(0.5, 0.2)`이면 `False`다.
+    """
+    if len(box_center_m) != 2 or not all(map(math.isfinite, box_center_m)):
+        return False
+    limit_m = (BELT_WIDTH_M - BOX_WIDTH_M) / 2 + BOX_RANGE_TOLERANCE_M
+    offsets_m = [abs(a - b) for a, b in zip(box_center_m, BELT_CENTER_M, strict=True)]
+    return max(offsets_m) <= limit_m
 
 
 @dataclass(frozen=True)
@@ -146,7 +183,8 @@ def _box_walls(center_m: tuple[float, float], margin_m: float) -> list[Obstacle]
 
 
 def build_obstacles(
-    pick: "Target", place: "Target", margin_m: float = SAFETY_MARGIN_M,
+    pick: "Target | ObstacleTarget", place: "Target | ObstacleTarget",
+    margin_m: float = SAFETY_MARGIN_M,
 ) -> list[Obstacle]:
     """한 회차의 카메라 추정값으로 경로 계획에서 피할 물체를 모두 만든다.
 
@@ -161,17 +199,19 @@ def build_obstacles(
         예: 마지막 두 항목의 이름은 `"target_body"`, `"target_neck"`이다.
 
     Raises:
-        ValueError: 추정이 유효하지 않거나, 놓인 병이 3개가 아니거나, 박스가 벨트 밖에 있는
-            경우. 이때는 경로를 계획하지 않아야 한다.
+        ValueError: 추정이 유효하지 않거나, 좌표가 유한하지 않거나, 놓인 병이 3개가 아니거나,
+            박스가 벨트 밖에 있는 경우. 이때는 경로를 계획하지 않아야 한다.
     """
     # 하나라도 믿을 수 없으면 일부만 등록하지 않고 계획 자체를 막는다.
     if not pick.valid or not place.valid or pick.position_m is None or place.box_center_m is None:
         raise ValueError("obstacle estimate is invalid")
+    if len(pick.position_m) != 3 or not all(map(math.isfinite, pick.position_m)):
+        raise ValueError(f"invalid pick position: {pick.position_m}")
     if len(place.cap_centers_m) != PLACED_BOTTLE_COUNT:
         raise ValueError(f"expected 3 placed bottles, got {len(place.cap_centers_m)}")
-    limit_m = (BELT_WIDTH_M - BOX_WIDTH_M) / 2 + BOX_RANGE_TOLERANCE_M
-    offsets_m = [abs(a - b) for a, b in zip(place.box_center_m, BELT_CENTER_M, strict=True)]
-    if max(offsets_m) > limit_m:
+    if any(len(xy) != 2 or not all(map(math.isfinite, xy)) for xy in place.cap_centers_m):
+        raise ValueError(f"invalid placed bottle coordinates: {place.cap_centers_m}")
+    if not is_box_in_belt(place.box_center_m):
         raise ValueError(f"box is outside the belt: center={place.box_center_m}")
 
     # 움직이지 않는 설비와 영상에서 찾은 박스, 놓인 병을 차례로 넣는다.

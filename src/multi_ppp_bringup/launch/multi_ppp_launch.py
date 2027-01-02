@@ -4,9 +4,15 @@ from math import isfinite
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchContext, LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction, Shutdown
+from launch import Action, LaunchContext, LaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    Shutdown,
+)
 from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.logging import launch_config
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration
 from launch_ros.actions import Node
@@ -14,24 +20,23 @@ from launch_ros.parameter_descriptions import ParameterFile, ParameterValue
 from multi_ppp_application.layout_generator import prepare_scene
 
 
-def launch_setup(context: LaunchContext) -> list[Node]:
+def launch_setup(context: LaunchContext) -> list[Action]:
     """입력한 설정으로 장면을 만들고 실행할 프로그램 목록을 준비한다.
 
     Args:
         context: `ros2 launch` 명령에 입력한 설정값이 담긴 객체.
-            예: `headless:=true`를 입력했다면 그 값이 들어 있다.
+            예: `s1_approach_test:=true`를 입력하면 MoveIt 실행 서버와 S1 시험 노드를 켠다.
 
     Returns:
-        실행할 ROS 2 노드(통신에 참여하는 프로그램 단위) 목록.
+        실행할 ROS 2 액션·노드 목록.
         예: 기본값은 시뮬레이터 쪽 5개와 작업·회차 실행기 2개다.
 
     Raises:
-        ValueError: 회차 간격이 음수이거나, 시뮬레이션 배속이 0 이하이거나, 시드·회차 번호·
-            배치표가 올바르지 않은 경우.
+        ValueError: 회차 간격, 시뮬레이션 배속, 시드·회차 번호·배치표가 잘못됐거나
+            `s1_approach_test:=true`에서 `episode_count != 1`인 경우.
         FileNotFoundError: 다시 쓸 배치표 파일이 없는 경우.
     """
     share = Path(get_package_share_directory('multi_ppp_bringup'))
-    # 회차 수와 시간 설정을 읽고, 쓸 수 없는 값이면 아무것도 켜기 전에 멈춘다.
     first = int(LaunchConfiguration('start_episode_id').perform(context))
     count = int(LaunchConfiguration('episode_count').perform(context))
     interval = float(LaunchConfiguration('episode_interval_s').perform(context))
@@ -40,14 +45,16 @@ def launch_setup(context: LaunchContext) -> list[Node]:
     speed: float = float(LaunchConfiguration('sim_speed_factor').perform(context))
     if not isfinite(speed) or speed <= 0:
         raise ValueError('sim_speed_factor must be finite and positive')
-    # 회차별 물체 배치를 정하고 이번 실행에 쓸 MuJoCo 장면 파일을 만든다.
+    s1_test: bool = IfCondition(LaunchConfiguration('s1_approach_test')).evaluate(context)
+    if s1_test and count != 1:
+        raise ValueError('s1_approach_test requires episode_count == 1')
+
     run_dir = Path(launch_config.log_dir).resolve() / 'batch'
     scene = prepare_scene(
         share / 'scenes' / 'v0.xml', run_dir,
         int(LaunchConfiguration('seed').perform(context)), first, count,
         LaunchConfiguration('layouts_file').perform(context),
     )
-    # ROS 로봇 설명 파일: 링크·관절 구조를 정의하며 Xacro로 처리합니다.
     description_file = share / 'config' / 'v0.urdf.xacro'
     headless = LaunchConfiguration('headless').perform(context)
 
@@ -61,13 +68,19 @@ def launch_setup(context: LaunchContext) -> list[Node]:
         value_type=str,
     )
 
-    simulation: list[Node] = simulation_nodes(share, robot_description)
-    # 단독 제어기 시험에서는 자동 초기화와 작업 요청을 시작하지 않는다.
+    actions: list[Action] = list(simulation_nodes(share, robot_description))
     if IfCondition(LaunchConfiguration('simulation_only')).evaluate(context):
-        return simulation
-    # 작업 노드는 관측을 요구하며 회차 노드만 예정 배치표를 읽는다.
-    return [
-        *simulation,
+        return actions
+
+    # 별도 S1 시험 모드(A안)를 켰을 때만 MoveIt 궤적 실행 서버를 함께 기동한다.
+    if s1_test:
+        moveit_share = Path(get_package_share_directory('multi_ppp_moveit_config'))
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(moveit_share / 'launch' / 'move_group.launch.py')),
+            launch_arguments={'allow_trajectory_execution': 'true'}.items(),
+        ))
+
+    actions.extend([
         Node(
             package='multi_ppp_application',
             executable='task_runner',
@@ -75,6 +88,9 @@ def launch_setup(context: LaunchContext) -> list[Node]:
             parameters=[{
                 'require_observation': True,
                 'use_sim_time': True,
+                's1_approach_test': s1_test,
+                's1_timeout_s': ParameterValue(
+                    LaunchConfiguration('s1_timeout_s'), value_type=float),
                 'recognition_timeout_s': ParameterValue(
                     LaunchConfiguration('recognition_timeout_s'), value_type=float),
                 'max_frame_age_s': ParameterValue(
@@ -90,9 +106,11 @@ def launch_setup(context: LaunchContext) -> list[Node]:
                 'start_episode_id': first,
                 'episode_interval_s': interval,
                 'layouts_file': str(run_dir / 'layouts.csv'),
+                's1_approach_test': s1_test,
             }],
         ),
-    ]
+    ])
+    return actions
 
 
 def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Node]:
@@ -107,7 +125,6 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
     Returns:
         실행할 노드 목록. 예: 로봇 설명 발행기와 시뮬레이터에 구동용 노드 3개를 더해 모두 5개다.
     """
-    # 동일한 로봇 설명을 발행하고 제어 노드에 전달한다.
     controllers_file = share / 'config' / 'controllers.yaml'
     controller_parameters = ParameterFile(str(controllers_file), allow_substs=True)
     description_node = Node(
@@ -131,7 +148,6 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
         ],
         on_exit=Shutdown(),
     )
-    # 관절 상태 발행기와 서로 다른 축을 맡는 두 제어기를 활성화한다.
     spawners: list[Node] = [
         Node(
             package='controller_manager',
@@ -151,11 +167,9 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
 def generate_launch_description() -> LaunchDescription:
     """`ros2 launch`가 받을 수 있는 설정과 실행할 일을 정한다.
 
-    모든 회차가 끝나도 MuJoCo 시뮬레이터는 계속 켜 둔다.
-
     Returns:
         설정 목록과 실행 내용을 담은 설명서.
-        예: 아무것도 입력하지 않으면 `episode_count`는 `10`, `seed`는 `42`다.
+        예: 기본값은 `s1_approach_test:=false`, `episode_count:=10`, `seed:=42`다.
     """
     return LaunchDescription([
         DeclareLaunchArgument(
@@ -167,6 +181,10 @@ def generate_launch_description() -> LaunchDescription:
             description='Number of temporary episodes to run',
         ),
         DeclareLaunchArgument('simulation_only', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('s1_approach_test', default_value='false', choices=['true', 'false'],
+                              description='Run isolated P1-C1 S1 approach test ending at S2 entry'),
+        DeclareLaunchArgument('s1_timeout_s', default_value='2.0',
+                              description='Simulation time limit (s) for S1 approach'),
         DeclareLaunchArgument('sim_speed_factor', default_value='1.0',
                               description='Simulation seconds per wall second'),
         DeclareLaunchArgument('publish_camera_topics', default_value='false'),

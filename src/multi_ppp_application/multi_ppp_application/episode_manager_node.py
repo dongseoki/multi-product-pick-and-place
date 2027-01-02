@@ -1,4 +1,4 @@
-"""회차 정책과 ExecuteTask 액션 클라이언트를 연결한다."""
+"""회차 정책과 ExecuteTask 액션 클라이언트를 연결하고 중단 시 물리 정지를 확인한다."""
 
 from enum import auto, Enum
 import logging
@@ -6,12 +6,15 @@ from math import isfinite
 from time import monotonic
 
 from action_msgs.msg import GoalStatus
+from moveit_msgs.action import ExecuteTrajectory
+from moveit_msgs.srv import GetMotionPlan
 from multi_ppp_interfaces.action import ExecuteTask
 from rclpy.action import ActionClient
 from rclpy.action.client import ClientGoalHandle
 from rclpy.node import Node
 from rclpy.task import Future
 
+from .arm_execution import CANCEL_TIMEOUT_S
 from .behavior_state import BehaviorState
 from .episode_manager import EpisodeManager, TEMPORARY_OBSERVATION
 from .simulation_environment import SimulationEnvironment
@@ -20,6 +23,8 @@ from .standby_observer import StandbyObserver
 logger: logging.Logger = logging.getLogger(__name__)
 # 첫 GL 컨텍스트와 모델 로딩은 회차 리셋과 별도로 벽시계 30초까지 기다린다.
 CAMERA_STARTUP_TIMEOUT_S: float = 30.0
+# S1 시험 완료 후 최종 접촉 스냅샷 조회에 쓰는 실제 시간 여유(초)다.
+SCORE_SNAPSHOT_TIMEOUT_S: float = 2.0
 
 
 class Preparation(Enum):
@@ -37,17 +42,21 @@ class EpisodeManagerNode(Node):
     def __init__(self) -> None:
         """설정을 읽고 회차 관리, 시뮬레이터 연결과 작업 요청 통로를 준비한다.
 
-        `layouts_file` 설정이 비어 있으면 시뮬레이터 없이 작업 요청만 시험한다.
+        `s1_approach_test`가 참이면 P1-C1 한 회차만 실행하고 S2 진입에서 종료하며
+        S10 전체 회차 성공을 기록하지 않는다.
 
         Raises:
             ValueError: 회차 수·회차 번호·대기 시간·제한 시간이 허용 범위를 벗어났거나
-                배치표 내용이 잘못된 경우.
+                S1 시험 모드에서 회차 수가 1이 아닌 경우.
             FileNotFoundError: 배치표 파일이 없는 경우.
         """
         super().__init__('episode_manager')
-        # 회차 설정과 환경 어댑터를 준비한다.
+        self.s1_approach_test: bool = self.declare_parameter('s1_approach_test', False).value
+        episode_count: int = self.declare_parameter('episode_count', 10).value
+        if self.s1_approach_test and episode_count != 1:
+            raise ValueError('s1_approach_test requires episode_count == 1')
         self.manager: EpisodeManager = EpisodeManager(
-            self.declare_parameter('episode_count', 10).value,
+            episode_count,
             self.declare_parameter('start_episode_id', 1).value,
         )
         self.interval: float = self.declare_parameter('episode_interval_s', 0.0).value
@@ -60,7 +69,6 @@ class EpisodeManagerNode(Node):
         self.observer: StandbyObserver | None = (
             StandbyObserver(self, self.environment) if self.environment else None
         )
-        # 회차 간 대기와 Action 응답 제한은 벽시계 기준이다.
         self.wait_started: float | None = None
         self.preparation: Preparation = Preparation.IDLE
         self.deadline: float = 0.0
@@ -68,15 +76,22 @@ class EpisodeManagerNode(Node):
         if self.timeout <= 0:
             raise ValueError('timeout_s must be positive')
         self.client: ActionClient = ActionClient(self, ExecuteTask, 'execute_task')
+        self.moveit_plan: object | None = (
+            self.create_client(GetMotionPlan, '/plan_kinematic_path')
+            if self.s1_approach_test else None
+        )
+        self.moveit_exec: ActionClient | None = (
+            ActionClient(self, ExecuteTrajectory, '/execute_trajectory')
+            if self.s1_approach_test else None
+        )
         self.completion: Future = Future()
         self.goal: ClientGoalHandle | None = None
         self.canceling: bool = False
+        self.cancel_deadline_s: float | None = None
+        self.finalizing: bool = False
 
     def start(self) -> None:
-        """작업 서버가 켜졌는지 확인한 뒤 첫 회차를 시작한다.
-
-        제한 시간 안에 서버를 찾지 못하면 배치를 실패로 끝낸다.
-        """
+        """작업 서버가 켜졌는지 확인한 뒤 첫 회차를 시작한다."""
         if not self.client.wait_for_server(timeout_sec=self.timeout):
             self._fail('execute_task server unavailable')
             return
@@ -84,27 +99,30 @@ class EpisodeManagerNode(Node):
         self._start_episode()
 
     def _start_episode(self) -> None:
-        """다음 회차를 열고 환경 준비를 시작한다.
-
-        시뮬레이터 없이 시험할 때는 준비를 건너뛰고 바로 작업을 요청한다.
-        """
+        """다음 회차를 열고 환경 준비를 시작한다."""
         self.manager.start_episode()
         self.goal = None
         if self.environment is None:
-            # 시뮬레이터가 없는 Action 단독 시험은 1~3단계를 건너뛰고 4단계로 간다.
             self._send_task_goal()
             return
-        # 1. 환경 초기화: 이전 회차의 관측을 비우고 타이머에서 _prepare()를 호출한다.
         self.observer.reset()
         self.environment.observation = None
         self.preparation = Preparation.CAMERA
         self.deadline = monotonic() + CAMERA_STARTUP_TIMEOUT_S
 
-    def _poll_preparation(self) -> None:
-        """환경 준비가 어디까지 됐는지 확인하고, 제한 시간을 넘기면 배치를 멈춘다.
+    def _moveit_ready(self) -> bool:
+        """S1 시험 모드에서 MoveIt 계획 서비스와 실행 액션이 준비됐는지 확인한다.
 
-        처음 한 번은 카메라 준비를 30초까지 기다린다. 그 뒤에는 회차마다 `timeout_s` 설정을 쓴다.
+        Returns:
+            S1 시험 모드가 아니거나 MoveIt 계획·실행 서버가 모두 준비됐으면 `True`, 아니면 `False`.
         """
+        if not self.s1_approach_test:
+            return True
+        assert self.moveit_plan is not None and self.moveit_exec is not None
+        return self.moveit_plan.service_is_ready() and self.moveit_exec.server_is_ready()
+
+    def _poll_preparation(self) -> None:
+        """환경 준비가 어디까지 됐는지 확인하고, 제한 시간을 넘기면 배치를 멈춘다."""
         if self.preparation is Preparation.CAMERA:
             if not self.observer.camera.done():
                 if monotonic() >= self.deadline:
@@ -114,23 +132,16 @@ class EpisodeManagerNode(Node):
             self.deadline = monotonic() + self.timeout
         if monotonic() >= self.deadline:
             self._fail('initialization timeout')
-        elif self.preparation is Preparation.WAITING and self.environment.connected():
+        elif (self.preparation is Preparation.WAITING
+              and self.environment.connected() and self._moveit_ready()):
             self.preparation = Preparation.RESETTING
             self.executor.create_task(self._prepare)
 
     async def _prepare(self) -> None:
-        """시뮬레이터를 이번 회차의 시작 상태로 만들고 작업을 요청한다.
-
-        준비 중 오류가 나면 배치를 멈춘다. 아직 준비할 수 없으면 다음 확인 때 다시 시도한다.
-        """
+        """시뮬레이터를 이번 회차의 시작 상태로 만들고 작업을 요청한다."""
         try:
             if not self.observer.ready():
                 return
-            # SimulationEnvironment.prepare()가 물리 진행을 멈추고 ResetWorld로 대기 자세를 복원한다.
-            # 2. 물체 배치: 같은 리셋에서 런처의 prepare_scene()이 만든 회차별 키프레임으로
-            #    투입 병과 박스, 기존 병 3개를 예정 위치에 놓는다.
-            # 3. 환경 준비 확인: CheckStandby로 배치·대기 자세·그리퍼 열림과 첫 스텝 명령을
-            #    검증한다. 제어기 활성화 대기 중에는 요청을 보류하고 초기화 오류는 S11로 보낸다.
             if await self.environment.prepare(self.manager.episode_id):
                 self.manager.record_start(self.environment.observation.start_s)
                 self.observer.episode = self.manager.episode_id
@@ -144,13 +155,9 @@ class EpisodeManagerNode(Node):
                 self.preparation = Preparation.WAITING
 
     def _send_task_goal(self) -> None:
-        """작업 서버에 이번 회차를 실행해 달라고 요청한다.
-
-        응답은 기다리지 않고, 도착하면 `_on_goal_response()`가 처리한다.
-        """
+        """작업 서버에 이번 회차를 실행해 달라고 요청한다."""
         episode = self.manager.episode_id
         self.deadline = monotonic() + self.timeout
-        # 4. Pick & Place 실행 요청: Task Manager에 회차 ID만 담은 ExecuteTask Goal을 보낸다.
         request = ExecuteTask.Goal(episode_id=episode)
         pending = self.client.send_goal_async(
             request, feedback_callback=lambda msg: self._on_feedback(episode, msg.feedback),
@@ -161,8 +168,7 @@ class EpisodeManagerNode(Node):
         """작업 서버가 요청을 받아들였는지 확인하고 최종 결과를 기다리기 시작한다.
 
         Args:
-            future: 나중에 도착한 응답을 담은 상자. 예: `future.result().accepted`가 `True`면
-                요청이 받아들여진 것이다.
+            future: 목표 수락 여부가 담긴 `Future`. 예: `accepted=True`.
         """
         self.goal = future.result()
         if not self.goal.accepted:
@@ -174,13 +180,11 @@ class EpisodeManagerNode(Node):
         result.add_done_callback(lambda done: self._on_result(episode, done.result()))
 
     def _on_feedback(self, episode: int, feedback: ExecuteTask.Feedback) -> None:
-        # rclpy가 Goal UUID별로 콜백을 연결한다. 이전 회차의 늦은 알림은 버린다.
         """작업 상태가 바뀌었다는 알림을 기록한다.
 
         Args:
             episode: 알림이 속한 회차 번호. 예: `1`.
-            feedback: 바뀌기 전과 후의 상태 이름.
-                예: `ExecuteTask.Feedback(previous_state='S0', current_state='S1')`.
+            feedback: 바뀌기 전과 후의 상태 이름. 예: `from='S1', to='S2'`.
         """
         if self.manager.active and episode == self.manager.episode_id:
             logger.info(
@@ -188,28 +192,138 @@ class EpisodeManagerNode(Node):
                 episode, feedback.previous_state, feedback.current_state,
             )
 
+    def _handle_s1_result(
+        self, episode: int, response: ExecuteTask.Impl.GetResultService.Response,
+    ) -> None:
+        """S1 시험 모드 결과를 처리한다. S2 성공은 S10으로 저장하지 않고, 중단 시 물리 정지를 확인한다.
+
+        Args:
+            episode: 끝난 회차 번호. 예: `1`.
+            response: `ExecuteTask` 최종 응답. 예: 정상 접근 시 `final_state='S2'`.
+        """
+        generation = (
+            self.environment.observation.generation
+            if (self.environment is not None and self.environment.observation is not None) else 0
+        )
+        if (not self.canceling and response.status == GoalStatus.STATUS_SUCCEEDED
+                and response.result.final_state == BehaviorState.APPROACH.value):
+            self.finalizing = True
+            self.executor.create_task(self._finish_s1_success, episode, generation)
+            return
+
+        if response.result.final_state == BehaviorState.STOP.value:
+            self.manager.abort_initialization(response.result.message)
+        reason = (
+            'task canceled' if self.canceling or response.status == GoalStatus.STATUS_CANCELED
+            else f'task failed: {response.result.message}'
+        )
+        # 작업 노드가 계산한 남은 마감 시간과 회차 노드의 자체 마감 시간 중 더 이른 쪽을 공유한다.
+        rem_s = max(0.0, float(response.result.stop_deadline_remaining_s))
+        from_task_s = monotonic() + rem_s
+        deadline_s = (
+            min(self.cancel_deadline_s, from_task_s)
+            if self.cancel_deadline_s is not None else from_task_s
+        )
+        self.finalizing = True
+        self.executor.create_task(
+            self._finalize_s1_stop, episode, reason, bool(response.result.stop_confirmed),
+            generation, deadline_s,
+        )
+
+    async def _finish_s1_success(self, episode: int, expected_generation: int) -> None:
+        """S1 시험 성공 시 최종 접촉 스냅샷을 대조해 금지 접촉 0회를 확인하고 종료한다.
+
+        Args:
+            episode: 끝난 회차 번호. 예: `1`.
+            expected_generation: 현재 회차의 리셋 세대 번호. 예: `1`.
+        """
+        box_wall_contact = False
+        if self.environment is not None and expected_generation > 0:
+            try:
+                frame = await self.environment.capture_scene(monotonic() + SCORE_SNAPSHOT_TIMEOUT_S)
+                if frame.generation != expected_generation or frame.prohibited_contact:
+                    detail = (
+                        f'prohibited_contact={frame.first_prohibited_reason}:'
+                        f'{frame.first_prohibited_geom_1}<->{frame.first_prohibited_geom_2}'
+                    )
+                    self._fail(f'S1 test rejected at final check: {detail}')
+                    return
+                box_wall_contact = bool(frame.box_wall_contact)
+            except Exception as error:
+                self._fail(f'S1 final snapshot failed: {error}')
+                return
+        self.manager.stop()
+        logger.info(
+            'event=s1_test_completed trial_id=%s final_state=S2 '
+            'prohibited_contact=False box_wall_contact=%s',
+            episode, box_wall_contact,
+        )
+        if not self.completion.done():
+            self.completion.set_result(0)
+
+    async def _finalize_s1_stop(
+        self, episode: int, reason: str, task_stop_confirmed: bool,
+        expected_generation: int, deadline_s: float,
+    ) -> None:
+        """작업 노드의 7축 정지 확인 결과 뒤에 MuJoCo 일시정지와 물리 시각 불변을 확인한다.
+
+        Args:
+            episode: 중단된 회차 번호. 예: `1`.
+            reason: 최초 중단 사유. 예: `'task canceled'` 또는 `'task failed: S1 approach timeout'`.
+            task_stop_confirmed: 작업 노드가 액션 종료와 7축 0.2초 정지를 확인했는지 여부.
+            expected_generation: 일시정지를 확인할 리셋 세대 번호. 예: `1`.
+            deadline_s: 최초 중단 감지부터 공유하는 실제 마감 시각(초). 예: `monotonic() + 1.5`.
+        """
+        pause_verified = False
+        stop_error = ''
+        paused_s = -1.0
+        if task_stop_confirmed and self.environment is not None and expected_generation > 0:
+            try:
+                frame = await self.environment.pause_and_verify(expected_generation, deadline_s)
+                pause_verified = True
+                paused_s = frame.time_s
+            except Exception as error:
+                stop_error = str(error)
+        elif not task_stop_confirmed:
+            stop_error = 'task stop unconfirmed'
+        else:
+            pause_verified = True
+
+        if pause_verified:
+            logger.info(
+                'event=s1_stop_confirmed trial_id=%s reason=%s paused_s=%.6f',
+                episode, reason, paused_s,
+            )
+            self._fail(f'{reason}, stop confirmed')
+        else:
+            logger.error(
+                'event=s1_stop_unconfirmed trial_id=%s reason=%s detail=%s',
+                episode, reason, stop_error,
+            )
+            self._fail(f'{reason}, stop unconfirmed: {stop_error}')
+
     def _on_result(
         self, episode: int, response: ExecuteTask.Impl.GetResultService.Response,
     ) -> None:
-        # 종료된 회차의 응답을 무시하고 현재 회차의 영상 작업을 정리한다.
         """작업의 최종 결과를 받아 회차를 저장하거나 배치를 멈춘다.
 
         Args:
             episode: 결과가 속한 회차 번호. 예: `1`.
             response: 성공 여부(`status`)와 작업 결과(`result`)가 담긴 응답.
-                예: 정상 종료면 `response.result.final_state`가 `'S10'`이다.
         """
         if self.completion.done() or episode != self.manager.episode_id:
             return
         if self.observer:
             self.observer.reset()
+        if self.s1_approach_test:
+            self._handle_s1_result(episode, response)
+            return
         if self.canceling:
             if response.status == GoalStatus.STATUS_CANCELED:
                 self._fail('task timeout, cancel confirmed')
             else:
                 self._fail('task timeout, cancellation not confirmed')
             return
-        # S11에서 끝난 회차는 원인만 보관하고 정상 결과를 저장하지 않는다.
         if response.status != GoalStatus.STATUS_SUCCEEDED:
             if response.result.final_state == BehaviorState.STOP.value:
                 self.manager.abort_initialization(response.result.message)
@@ -253,14 +367,12 @@ class EpisodeManagerNode(Node):
             except RuntimeError as error:
                 self._fail(str(error))
                 return
-            # 불합격도 판정과 기록을 마쳤으면 정상 종료한다.
             self.completion.set_result(0)
 
     def _check_timeout(self) -> None:
         """0.05초마다 현재 단계의 제한 시간과 회차 사이의 쉬는 시간을 확인한다."""
-        if self.completion.done():
+        if self.completion.done() or self.finalizing:
             return
-        # 회차 사이에 쉬는 중이면 정해진 시간이 지난 뒤 다음 회차를 시작한다.
         if self.wait_started is not None:
             elapsed = monotonic() - self.wait_started
             if elapsed >= self.interval:
@@ -268,11 +380,9 @@ class EpisodeManagerNode(Node):
                 self.wait_started = None
                 self._start_episode()
             return
-        # 환경을 준비하는 중이면 준비 단계의 제한 시간을 따로 확인한다.
         if self.preparation is not Preparation.IDLE:
             self._poll_preparation()
             return
-        # 작업 제한 시간이 지났으면 어디까지 진행됐는지에 따라 중단하거나 취소를 요청한다.
         if monotonic() < self.deadline:
             return
         if self.canceling:
@@ -285,13 +395,15 @@ class EpisodeManagerNode(Node):
     def cancel_task(self) -> None:
         """진행 중인 작업에 취소를 요청하고 배치를 멈춘다.
 
-        취소 요청이 받아들여진 것만으로는 끝났다고 보지 않고 최종 상태를 기다린다.
+        S1 시험 모드에서는 취소 확인과 물리 일시정지 확인까지 실제 2.0초 마감을 공유한다.
         """
         if self.goal is None or self.canceling or self.completion.done():
             return
         self.canceling = True
         self.manager.stop()
-        self.deadline = monotonic() + self.timeout
+        limit_s = CANCEL_TIMEOUT_S if self.s1_approach_test else self.timeout
+        self.cancel_deadline_s = monotonic() + limit_s
+        self.deadline = self.cancel_deadline_s
         self.goal.cancel_goal_async()
 
     def _fail(self, reason: str) -> None:
@@ -309,4 +421,5 @@ class EpisodeManagerNode(Node):
         else:
             self.manager.stop()
         logger.error('Episode batch stopped: %s', reason)
-        self.completion.set_result(1)
+        if not self.completion.done():
+            self.completion.set_result(1)

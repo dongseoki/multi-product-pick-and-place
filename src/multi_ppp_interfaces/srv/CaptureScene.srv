@@ -9,3 +9,13 @@ float64[4] box_rotation
 # Simulation scoring only. Count physics steps with contacts since reset.
 uint64 contact_steps
 uint64 robot_contact_steps
+# D06 contact classification since reset. First prohibited contact is preserved.
+bool prohibited_contact
+bool print_contact
+bool neighboring_bottle_contact
+bool box_wall_contact
+uint64 first_prohibited_generation
+float64 first_prohibited_time_s
+string first_prohibited_reason
+string first_prohibited_geom_1
+string first_prohibited_geom_2

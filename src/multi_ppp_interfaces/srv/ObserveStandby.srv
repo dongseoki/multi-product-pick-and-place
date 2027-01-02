@@ -12,4 +12,7 @@ float64[3] pick_m
 float64[3] place_m
 float64 pick_error_m
 float64 place_error_m
+# Obstacle estimates from the same RGB pair (m). Empty when missing; never zero-filled.
+float64[] box_center_m
+float64[] placed_caps_xy_m
 string failure
