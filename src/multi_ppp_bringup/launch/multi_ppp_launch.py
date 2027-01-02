@@ -6,6 +6,7 @@ from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext, LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, Shutdown
+from launch.conditions import IfCondition
 from launch.logging import launch_config
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration
 from launch_ros.actions import Node
@@ -22,7 +23,7 @@ def launch_setup(context: LaunchContext) -> list[Node]:
 
     Returns:
         실행할 ROS 2 노드(통신에 참여하는 프로그램 단위) 목록.
-        예: 시뮬레이터 쪽 4개와 작업·회차 실행기 2개, 모두 6개다.
+        예: 기본값은 시뮬레이터 쪽 5개와 작업·회차 실행기 2개다.
 
     Raises:
         ValueError: 회차 간격이 음수이거나, 시뮬레이션 배속이 0 이하이거나, 시드·회차 번호·
@@ -61,6 +62,9 @@ def launch_setup(context: LaunchContext) -> list[Node]:
     )
 
     simulation: list[Node] = simulation_nodes(share, robot_description)
+    # 단독 제어기 시험에서는 자동 초기화와 작업 요청을 시작하지 않는다.
+    if IfCondition(LaunchConfiguration('simulation_only')).evaluate(context):
+        return simulation
     # 작업 노드는 관측을 요구하며 회차 노드만 예정 배치표를 읽는다.
     return [
         *simulation,
@@ -92,7 +96,7 @@ def launch_setup(context: LaunchContext) -> list[Node]:
 
 
 def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Node]:
-    """시뮬레이터와 두 제어기를 켜는 노드 목록을 만든다.
+    """시뮬레이터와 관절 상태 발행기, 팔·그리퍼 제어기를 켜는 노드 목록을 만든다.
 
     Args:
         share: `multi_ppp_bringup` 패키지의 설치 폴더.
@@ -101,7 +105,7 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
             예: `v0.urdf.xacro`를 처리해 얻은 XML 문자열.
 
     Returns:
-        실행할 노드 목록. 예: 로봇 설명 발행기, 시뮬레이터와 제어기를 켜는 노드 2개로 모두 4개다.
+        실행할 노드 목록. 예: 로봇 설명 발행기와 시뮬레이터에 구동용 노드 3개를 더해 모두 5개다.
     """
     # 동일한 로봇 설명을 발행하고 제어 노드에 전달한다.
     controllers_file = share / 'config' / 'controllers.yaml'
@@ -127,7 +131,7 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
         ],
         on_exit=Shutdown(),
     )
-    # 관절 관측과 7축 위치 제어기를 활성화한다.
+    # 관절 상태 발행기와 서로 다른 축을 맡는 두 제어기를 활성화한다.
     spawners: list[Node] = [
         Node(
             package='controller_manager',
@@ -138,7 +142,7 @@ def simulation_nodes(share: Path, robot_description: ParameterValue) -> list[Nod
             ],
             output='screen',
         )
-        for name in ('joint_state_broadcaster', 'arm_position_controller')
+        for name in ('joint_state_broadcaster', 'arm_trajectory_controller', 'gripper_position_controller')
     ]
 
     return [description_node, control_node, *spawners]
@@ -162,6 +166,7 @@ def generate_launch_description() -> LaunchDescription:
             'episode_count', default_value='10',
             description='Number of temporary episodes to run',
         ),
+        DeclareLaunchArgument('simulation_only', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('sim_speed_factor', default_value='1.0',
                               description='Simulation seconds per wall second'),
         DeclareLaunchArgument('publish_camera_topics', default_value='false'),

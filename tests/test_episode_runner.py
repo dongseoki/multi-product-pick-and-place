@@ -137,7 +137,8 @@ def test_launch_keeps_task_server_alive(tmp_path: Path, monkeypatch: pytest.Monk
                   "headless:=true", "sim_speed_factor:=0.5"], path) as child:
         wait_for(child, path, "event=batch_completed mode=temporary trials=10 passed=True")
         initial_output = path.read_text()
-        wait_for(child, path, "Configured and activated arm_position_controller")
+        wait_for(child, path, "Configured and activated arm_trajectory_controller")
+        wait_for(child, path, "Configured and activated gripper_position_controller")
         server_alive = child.poll() is None
         monkeypatch.setenv("PPP_LOG_FILE", str(log_path))
         result = subprocess.run(
@@ -158,7 +159,8 @@ def test_launch_keeps_task_server_alive(tmp_path: Path, monkeypatch: pytest.Monk
     check_episodes(log_path.read_text())
     final_output = path.read_text()
     assert "Traceback" not in final_output
-    assert "Configured and activated arm_position_controller" in final_output
+    assert "Configured and activated arm_trajectory_controller" in final_output
+    assert "Configured and activated gripper_position_controller" in final_output
 
 
 def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path: Path) -> None:
@@ -171,7 +173,8 @@ def test_launch_loads_v0_scene_and_joint_state_controller(tmp_path: Path) -> Non
     # When: 런치를 기동하고 배치 완료 및 컨트롤러 활성화 후 노드 목록과 /joint_states 조회
     with process(command, path) as child:
         wait_for(child, path, "event=batch_completed mode=check trials=2 passed=None")
-        wait_for(child, path, "Configured and activated arm_position_controller")
+        wait_for(child, path, "Configured and activated arm_trajectory_controller")
+        wait_for(child, path, "Configured and activated gripper_position_controller")
         nodes = subprocess.run(
             ["ros2", "node", "list", "--no-daemon", "--spin-time", "5"],
             capture_output=True, text=True, timeout=10,

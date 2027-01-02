@@ -13,10 +13,16 @@ from rclpy.client import Client
 from rclpy.node import Node
 from rclpy.publisher import Publisher
 from std_msgs.msg import Float64MultiArray
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from .layout_generator import Layout, read_layouts
+from .s1_planning import ARM_JOINTS
 
 logger: logging.Logger = logging.getLogger(__name__)
+
+
+# 대기 명령의 길이는 250 Hz 제어기의 한 주기(4 ms)다.
+CONTROL_PERIOD_NS: int = 4_000_000
 
 
 class SimulationEnvironment:
@@ -45,19 +51,22 @@ class SimulationEnvironment:
         self.check: Client = node.create_client(CheckStandby, '/simulation/check_standby')
         self.controllers: Client = node.create_client(
             ListControllers, '/controller_manager/list_controllers')
-        self.commands: Publisher = node.create_publisher(
-            Float64MultiArray, '/arm_position_controller/commands', 1)
+        self.arm_commands: Publisher = node.create_publisher(
+            JointTrajectory, '/arm_trajectory_controller/joint_trajectory', 1)
+        self.gripper_commands: Publisher = node.create_publisher(
+            Float64MultiArray, '/gripper_position_controller/commands', 1)
         self.observation: CheckStandby.Response | None = None
         self.stopped: bool = False
 
     def connected(self) -> bool:
-        """시뮬레이터의 모든 서비스와 팔 위치 제어기가 연결됐는지 확인한다.
+        """시뮬레이터의 모든 서비스와 팔·그리퍼 제어기가 연결됐는지 확인한다.
 
         Returns:
             모두 연결됐으면 `True`, 하나라도 빠졌으면 `False`.
             예: 시뮬레이터가 아직 켜지는 중이면 `False`다.
         """
-        return self.commands.get_subscription_count() > 0 and all(
+        publishers = (self.arm_commands, self.gripper_commands)
+        return all(pub.get_subscription_count() > 0 for pub in publishers) and all(
             client.service_is_ready()
             for client in (self.pause, self.reset, self.step, self.check, self.controllers)
         )
@@ -93,6 +102,18 @@ class SimulationEnvironment:
             raise RuntimeError(f'{client.srv_name}: {response.message}')
         return response
 
+    def _hold_standby(self, state: CheckStandby.Response) -> None:
+        """초기화마다 팔 궤적과 그리퍼 열림 명령을 한 번씩 보낸다.
+
+        Args:
+            state: 초기화 직후 확인한 7축 대기 상태. 예: `/simulation/check_standby`의 응답.
+                command의 앞 6개는 팔, 마지막은 그리퍼의 목표 각도(rad)다.
+        """
+        point = JointTrajectoryPoint(positions=list(state.command[:-1]))
+        point.time_from_start.nanosec = CONTROL_PERIOD_NS
+        self.gripper_commands.publish(Float64MultiArray(data=[float(state.command[-1])]))
+        self.arm_commands.publish(JointTrajectory(joint_names=list(ARM_JOINTS), points=[point]))
+
     async def prepare(self, episode: int) -> bool:
         """시뮬레이터를 이번 회차의 시작 상태로 되돌리고 올바른지 확인한다.
 
@@ -108,21 +129,22 @@ class SimulationEnvironment:
             RuntimeError: 준비가 취소됐거나, 서비스가 실패했거나, 되돌린 위치·자세·명령이
                 예정과 다른 경우.
         """
-        # 관절 상태 발행기와 팔 위치 제어기가 모두 켜질 때까지 초기화를 미룬다.
-        status = await self._call(self.controllers, ListControllers.Request())
+        # 관절 상태 발행기와 팔·그리퍼 제어기가 모두 켜질 때까지 초기화를 미룬다.
+        status: ListControllers.Response = await self._call(self.controllers, ListControllers.Request())
         active = {c.name for c in status.controller if c.state == 'active'}
-        if not {'arm_position_controller', 'joint_state_broadcaster'} <= active:
+        required = {'arm_trajectory_controller', 'gripper_position_controller', 'joint_state_broadcaster'}
+        if not required <= active:
             return False
 
         # 물리 계산을 멈춘 채 이번 회차의 배치로 되돌린다.
         layout = self.layouts[episode]
         key = f'episode_{episode}'
         await self._call(self.pause, SetPause.Request(paused=True))
-        before = await self._call(self.check, CheckStandby.Request())
+        before: CheckStandby.Response = await self._call(self.check, CheckStandby.Request())
         await self._call(self.reset, ResetWorld.Request(keyframe=key))
         # 초기화가 정확히 한 번 일어났고 병과 상자가 배치표의 위치에 있는지 확인한다.
         request = CheckStandby.Request(keyframe=key)
-        state = await self._call(self.check, request)
+        state: CheckStandby.Response = await self._call(self.check, request)
         if (not state.ready or state.generation != before.generation + 1 or
                 state.first_step_checked):
             raise RuntimeError(state.reason or 'unexpected reset generation or premature step')
@@ -131,9 +153,9 @@ class SimulationEnvironment:
             raise RuntimeError('reset does not match scheduled XY')
 
         # 대기 명령을 보낸 뒤 한 스텝만 진행해, 이전 회차의 명령이 남아 있지 않은지 확인한다.
-        self.commands.publish(Float64MultiArray(data=state.command))
+        self._hold_standby(state)
         await self._call(self.step, StepSimulation.Request(steps=1))
-        verified = await self._call(self.check, request)
+        verified: CheckStandby.Response = await self._call(self.check, request)
         if not verified.ready or not verified.first_step_checked or (
                 verified.generation != state.generation):
             raise RuntimeError(verified.reason or 'unverified first step')

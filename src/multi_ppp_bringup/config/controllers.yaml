@@ -6,10 +6,14 @@ joint_state_broadcaster:
   ros__parameters:
     type: joint_state_broadcaster/JointStateBroadcaster
 
-arm_position_controller:
+arm_trajectory_controller:
   ros__parameters:
-    type: forward_command_controller/ForwardCommandController
-    interface_name: position
+    type: joint_trajectory_controller/JointTrajectoryController
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.01  # rad/s, S0 정지 판정 기준
     joints:
       - joint2_to_joint1
       - joint3_to_joint2
@@ -17,4 +21,9 @@ arm_position_controller:
       - joint5_to_joint4
       - joint6_to_joint5
       - joint6output_to_joint6
-      - gripper_controller
+
+gripper_position_controller:
+  ros__parameters:
+    type: forward_command_controller/ForwardCommandController
+    interface_name: position
+    joints: [gripper_controller]

@@ -12,9 +12,8 @@ import numpy as np
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.client import Client
 from rclpy.node import Node
-from std_msgs.msg import Float64MultiArray
 
-from .simulation_environment import SimulationEnvironment
+from .simulation_environment import CONTROL_PERIOD_NS, SimulationEnvironment
 
 if TYPE_CHECKING:
     from .perception import Estimate, VirtualCamera
@@ -108,8 +107,7 @@ class StandbyObserver:
             reply.failure = 'episode not prepared'
             return reply
 
-        # 제어기를 갱신하고 응답을 기다리는 사이에 회차가 바뀌었는지 확인한다.
-        self.env.commands.publish(Float64MultiArray(data=state.command))
+        # 촬영할 때 팔 명령을 다시 보내면 실행 중인 궤적을 덮어쓸 수 있어 관측만 한다.
         try:
             sample: CaptureScene.Response = await self.capture.call_async(CaptureScene.Request())
         except Exception as error:
@@ -123,7 +121,8 @@ class StandbyObserver:
         reply.generation = state.generation
         reply.start_s = state.start_s
         reply.now_s = sample.time_s
-        if sample.time_s <= state.start_s:
+        # 초기화 직후 최소 한 제어 주기가 지난 관절 상태로만 대기 여부를 판정한다.
+        if sample.time_s - state.start_s < CONTROL_PERIOD_NS * 1e-9:
             return reply
 
         # 같은 시각의 두 RGB를 한 번에 렌더링한다. 처리 중에는 영상 대기 상태만 반환한다.
